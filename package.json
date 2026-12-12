@@ -1,0 +1,32 @@
+{
+  "name": "bloodconnect",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BloodConnect monorepo: Next.js client, Express API and PostgreSQL database",
+  "packageManager": "pnpm@11.28.13",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "dev:api": "pnpm --filter bloodconnect-api dev",
+    "dev:client": "pnpm --filter bloodconnect-client dev",
+    "build": "pnpm db:generate && pnpm --recursive build",
+    "build:api": "pnpm db:generate && pnpm --filter bloodconnect-api build",
+    "build:client": "pnpm --filter bloodconnect-client build",
+    "start:api": "pnpm --filter bloodconnect-api start",
+    "start:client": "pnpm --filter bloodconnect-client start",
+    "lint": "pnpm --recursive --if-present lint",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose stop postgres",
+    "db:generate": "pnpm --filter bloodconnect-api prisma:generate",
+    "db:migrate": "pnpm --filter bloodconnect-api prisma:migrate",
+    "db:deploy": "pnpm --filter bloodconnect-api exec prisma migrate deploy",
+    "db:seed": "pnpm --filter bloodconnect-api prisma:seed",
+    "db:studio": "pnpm --filter bloodconnect-api prisma:studio",
+    "db:reset": "pnpm --filter bloodconnect-api prisma:reset",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f"
+  }
+}

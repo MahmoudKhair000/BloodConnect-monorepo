@@ -1,0 +1,19 @@
+.git
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules
+**/dist
+**/.next
+**/coverage
+**/*.tsbuildinfo
+**/npm-debug.log*
+**/pnpm-debug.log*
+apps/api/src/generated
+apps/client/next-env.d.ts
+
+# Editor / AI-agent tooling is not needed in images
+**/.agents
+**/.claude
+**/.windsurf
+**/.vscode

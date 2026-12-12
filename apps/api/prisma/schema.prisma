@@ -1,0 +1,179 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+// Config
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Enums
+
+enum AccountStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum BloodRequestStatus {
+  PENDING
+  FULFILLED
+  CANCELLED
+}
+
+enum DonationStatus {
+  SCHEDULED
+  COLLECTED
+  VERIFIED
+  REJECTED
+  EXPIRED
+}
+
+enum BloodGroup {
+  A_POSITIVE
+  A_NEGATIVE
+  B_POSITIVE
+  B_NEGATIVE
+  AB_POSITIVE
+  AB_NEGATIVE
+  O_POSITIVE
+  O_NEGATIVE
+}
+
+enum StaffRole {
+  COORDINATOR
+  MEDICAL_VERIFIER
+  HOSPITAL_ADMIN
+}
+
+enum BloodComponent {
+  WHOLE_BLOOD
+  RED_CELLS
+  PLATELETS
+  PLASMA
+}
+
+// Models
+
+model Hospital {
+  id           String        @id @default(uuid()) @db.Uuid
+  name         String
+  city         String
+  contactPhone String
+  inventoryId  String        @unique @db.Uuid
+  staffMembers StaffMember[]
+
+  bloodRequests    BloodRequest[]    @relation("HospitalBloodRequests")
+  donations        Donation[]        @relation("HospitalDonations")
+  inventory        HospitalInventory @relation(fields: [inventoryId], references: [id])
+}
+
+model HospitalInventory {
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  hospital Hospital?
+  stocks   InventoryStock[]
+}
+
+model InventoryStock {
+  id             String         @id @default(uuid()) @db.Uuid
+  inventoryId    String         @db.Uuid
+  bloodGroup     BloodGroup
+  component      BloodComponent
+  availableUnits Int            @default(0)
+  reservedUnits  Int            @default(0)
+  updatedAt      DateTime       @updatedAt
+
+  inventory HospitalInventory @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+
+  @@unique([inventoryId, bloodGroup, component])
+}
+
+model StaffMember {
+  id           String        @id @default(uuid()) @db.Uuid
+  firstName    String
+  lastName     String
+  email        String        @unique
+  passwordHash String
+  hospitalId   String        @db.Uuid
+  role         StaffRole
+  status       AccountStatus @default(ACTIVE)
+
+  hospital Hospital @relation(fields: [hospitalId], references: [id])
+}
+
+model Donor {
+  id                 String             @id @default(uuid()) @db.Uuid
+  firstName          String
+  lastName           String
+  email              String             @unique
+  passwordHash       String
+  contactPhone       String
+  status             AccountStatus      @default(ACTIVE)
+  verificationStatus VerificationStatus @default(PENDING)
+  bloodGroup         BloodGroup?
+  lastDonated        DateTime?
+  updatedAt          DateTime           @updatedAt
+
+  donations         Donation[]     @relation("DonorDonations")
+}
+
+model BloodRequest {
+  id             String             @id @default(uuid()) @db.Uuid
+  patientName    String
+  bloodGroup     BloodGroup
+  component      BloodComponent
+  units          Int
+  hospitalId     String             @db.Uuid
+  requiredBy     DateTime?
+  
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  status         BloodRequestStatus @default(PENDING)
+
+  pendingAt      DateTime?
+  fulfilledAt    DateTime?
+  cancelledAt    DateTime?
+
+  hospital   Hospital   @relation("HospitalBloodRequests", fields: [hospitalId], references: [id])
+  donations  Donation[] @relation("BloodRequestDonations")
+}
+
+model Donation {
+  id                String         @id @default(uuid()) @db.Uuid
+  donorId           String         @db.Uuid
+  hospitalId        String         @db.Uuid
+  requestId         String?        @db.Uuid
+  bloodGroup        BloodGroup
+  component         BloodComponent
+  units             Int
+  status            DonationStatus @default(SCHEDULED)
+  scheduledAt       DateTime?
+  collectedAt       DateTime?
+  verifiedAt        DateTime?
+  rejectedAt        DateTime?
+  expiredAt         DateTime?
+  donatedAt         DateTime       @default(now())
+  expiresAt         DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  donor           Donor            @relation("DonorDonations", fields: [donorId], references: [id])
+  hospital        Hospital         @relation("HospitalDonations", fields: [hospitalId], references: [id])
+  bloodRequest    BloodRequest?    @relation("BloodRequestDonations", fields: [requestId], references: [id])
+}

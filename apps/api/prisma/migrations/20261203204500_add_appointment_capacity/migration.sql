@@ -1,0 +1,2 @@
+ALTER TABLE "AppointmentSlot"
+ADD COLUMN "capacity" INTEGER NOT NULL DEFAULT 1;

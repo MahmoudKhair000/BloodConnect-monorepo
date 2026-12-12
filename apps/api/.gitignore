@@ -1,0 +1,11 @@
+node_modules
+dist
+
+# Keep environment variables out of version control
+.env
+.env.local
+.env.*
+!.env.example
+
+# Keeping Prisma generation out of version control
+/src/generated/prisma

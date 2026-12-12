@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+
+# Dependencies allowed to run install scripts (merged from both apps).
+allowBuilds:
+  '@prisma/engines': true
+  '@scarf/scarf': true
+  esbuild: true
+  prisma: true
+  sharp: false
+  unrs-resolver: false
