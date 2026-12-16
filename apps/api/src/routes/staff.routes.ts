@@ -13,7 +13,7 @@ import { admin, auth } from '../middlewares/auth.middleware.js';
 
 const router: Router = Router();
 
-router.get('/', getAllStaff);
+router.get('/', auth, admin, getAllStaff);
 router.get(
 	'/hospital/:hid', //
 	auth,

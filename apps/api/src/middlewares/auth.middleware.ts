@@ -36,51 +36,71 @@ export const auth = async (
 		return;
 	}
 	//////////
+	// 1) Verify the token. Bad signature, malformed or expired -> 401.
+	let jwtPayload: Partial<JwtPayload>;
 	try {
-		const jwtPayload = //verify //(token, env_secret)
-			jwt.verify(match[1] as string, jwtSecret) as JwtPayload;
-		if (!jwtPayload || !jwtPayload.id || !jwtPayload.type) return;
-		///////////////
-		const { id, email, type } = jwtPayload as JwtPayload;
-		///////////////
+		const decoded = jwt.verify(match[1] as string, jwtSecret);
+		if (typeof decoded !== 'object' || decoded === null) {
+			throw new jwt.JsonWebTokenError('Invalid token payload');
+		}
+		jwtPayload = decoded as Partial<JwtPayload>;
+	} catch (err) {
+		res.status(401).json({
+			ok: false,
+			message:
+				err instanceof jwt.TokenExpiredError
+					? 'Session expired, please sign in again'
+					: 'Unauthorized',
+		});
+		return;
+	}
+	///////////////
+	// 2) The payload must carry an id and a known account type.
+	const { id, email, type } = jwtPayload;
+	if (!id || (type !== 'donor' && type !== 'staffMember')) {
+		res.status(401).json({
+			ok: false,
+			message: 'Unauthorized',
+		});
+		return;
+	}
+	///////////////
+	// 3) The account must still exist and be active.
+	try {
 		const user = //
 			type === 'donor'
 				? await prismaClient.donor.findUnique({ where: { id } })
 				: await prismaClient.staffMember.findUnique({ where: { id } });
 		///////////////
 		if (!user) {
-			res.status(402).json({
+			res.status(401).json({
 				ok: false,
-				message: `This user account is not found!!`,
-			});
-			return;
-		} else if (user.status !== 'ACTIVE') {
-			res.status(403).json({
-				ok: false,
-				message: `This user account is ${user.status.toLowerCase}!!`,
+				message: 'This user account was not found',
 			});
 			return;
 		}
-		// store a session in response locals, and
-		// proceed to the next async after-middleware function
-		res.locals.session = { id, email, type } as JwtPayload;
-		///////////////
-		next();
-		///////////////
+		if (user.status !== 'ACTIVE') {
+			res.status(403).json({
+				ok: false,
+				message: `This user account is ${user.status.toLowerCase()}`,
+			});
+			return;
+		}
 	} catch (err) {
-		if (err instanceof jwt.JsonWebTokenError) {
-			res.status(403).json({
-				ok: false,
-				message: 'Unauthorized',
-			});
-		} else if (err instanceof Error) {
-			res.status(403).json({
-				ok: false,
-				message: 'Unauthorized',
-			});
-		}
-		throw err;
+		// A database failure is a server error, not an authentication failure.
+		// Log the detail; never send internal errors to the client.
+		console.error('[auth] could not load the session account', err);
+		res.status(500).json({
+			ok: false,
+			message: 'Could not verify the session, please try again',
+		});
+		return;
 	}
+	///////////////
+	// store a session in response locals, and
+	// proceed to the next middleware/handler
+	res.locals.session = { id, email: email ?? '', type } as JwtPayload;
+	next();
 };
 
 // Works with the id in req.params
@@ -136,14 +156,15 @@ export const owner = async (
 };
 
 // This works only with staff members
-export const ownerOrAdmin = async (
+export const selfOrAdmin = async (
 	req: Request,
 	res: Response<unknown, AuthLocals>,
 	next: NextFunction,
 ): Promise<void> => {
 	//////////////////
 	const resSession = (res.locals as AuthLocals).session;
-	const { id, type } = resSession;
+	const id = resSession?.id;
+	const type = resSession?.type;
 	const paramsId = req.params.id;
 	//////////////////
 	if (!resSession || !id || !type || type !== 'staffMember') {
@@ -188,7 +209,8 @@ export const admin = async (
 ): Promise<void> => {
 	//////////////////
 	const resSession = (res.locals as AuthLocals).session;
-	const { id, type } = resSession;
+	const id = resSession?.id;
+	const type = resSession?.type;
 	//////////////////
 	if (!resSession || !id || !type || type !== 'staffMember') {
 		res.status(401).json({
@@ -230,7 +252,8 @@ export const verifier = async (
 ): Promise<void> => {
 	//////////////////
 	const resSession = (res.locals as AuthLocals).session;
-	const { id, type } = resSession;
+	const id = resSession?.id;
+	const type = resSession?.type;
 	//////////////////
 	if (!resSession || !id || !type || type !== 'staffMember') {
 		res.status(401).json({
@@ -272,7 +295,8 @@ export const coordinator = async (
 ): Promise<void> => {
 	//////////////////
 	const resSession = (res.locals as AuthLocals).session;
-	const { id, type } = resSession;
+	const id = resSession?.id;
+	const type = resSession?.type;
 	//////////////////
 	if (!resSession || !id || !type || type !== 'staffMember') {
 		res.status(401).json({
@@ -304,5 +328,40 @@ export const coordinator = async (
 		return;
 	}
 	/////////////////////
+	next();
+};
+
+// Any active staff member (any role). Must run after `auth`.
+export const staff = async (
+	_req: Request,
+	res: Response<unknown, AuthLocals>,
+	next: NextFunction,
+): Promise<void> => {
+	const session = (res.locals as Partial<AuthLocals>).session;
+	if (!session?.id || session.type !== 'staffMember') {
+		res.status(403).json({
+			ok: false,
+			message: 'Only hospital staff can access this resource',
+		});
+		return;
+	}
+	next();
+};
+
+// The donor whose id is in req.params.id, or any staff member. Must run after `auth`.
+export const selfOrStaff = async (
+	req: Request,
+	res: Response<unknown, AuthLocals>,
+	next: NextFunction,
+): Promise<void> => {
+	const session = (res.locals as Partial<AuthLocals>).session;
+	const isSelf = session?.type === 'donor' && session.id === req.params.id;
+	if (!session?.id || (!isSelf && session.type !== 'staffMember')) {
+		res.status(403).json({
+			ok: false,
+			message: 'Action Forbidden !!',
+		});
+		return;
+	}
 	next();
 };

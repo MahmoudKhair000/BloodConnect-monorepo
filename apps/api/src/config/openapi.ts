@@ -224,7 +224,8 @@ const openApiDocument = {
 		'/staff': {
 			get: {
 				tags: ['Staff'],
-				summary: 'List staff members',
+				summary: 'List staff members (hospital admin)',
+				security: secured,
 				responses: { '200': response('Staff list'), '404': response('No staff found') },
 			},
 		},
@@ -323,7 +324,7 @@ const openApiDocument = {
 			delete: {
 				tags: ['Donors'],
 				summary: 'Invoke the donor edit handler with DELETE',
-				description: 'This currently invokes the edit controller rather than deleting the donor. The route also lacks the authentication middleware needed by owner/admin middleware.',
+				description: 'This currently invokes the edit controller rather than deleting the donor. Requires a hospital admin token.',
 				parameters: [idParameter],
 				responses: { '200': response('Donor updated'), '401': response('Unauthorized') },
 			},
@@ -401,7 +402,8 @@ const openApiDocument = {
 		'/hospitals/{id}/inventory': {
 			get: {
 				tags: ['Hospitals'],
-				summary: 'Get hospital inventory',
+				summary: 'Get hospital inventory (staff)',
+				security: secured,
 				parameters: [idParameter],
 				responses: { '200': response('Inventory with blood-group/component stock rows'), '404': response('Hospital not found') },
 			},
@@ -423,6 +425,7 @@ const openApiDocument = {
 			get: {
 				tags: ['Blood requests'],
 				summary: 'List blood requests',
+				security: secured,
 				responses: { '200': response('Blood requests') },
 			},
 		},
@@ -457,6 +460,7 @@ const openApiDocument = {
 			get: {
 				tags: ['Blood requests'],
 				summary: 'Get a blood request',
+				security: secured,
 				parameters: [idParameter],
 				responses: { '200': response('Blood request'), '400': response('Invalid request id'), '404': response('Request not found') },
 			},

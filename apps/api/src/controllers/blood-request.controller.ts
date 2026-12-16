@@ -17,8 +17,11 @@ import {
 	getCompatibleDonorBloodGroups,
 	isBloodGroupCompatible,
 } from '../utils/blood-compatibility.js';
-
-const DONATION_ELIGIBILITY_INTERVAL_MS = 56 * 24 * 60 * 60 * 1000;
+import {
+	DONATION_ELIGIBILITY_INTERVAL_DAYS,
+	getNextEligibleDonationDate,
+	isEligibleToDonate,
+} from '../utils/donor-eligibility.js';
 
 const donationInclude = {
 	bloodRequest: {
@@ -220,12 +223,16 @@ export const acceptRequest = async (
 						request.bloodGroup,
 						request.component,
 					)
-					|| (donor.lastDonated !== null
-						&& donor.lastDonated
-							> new Date(Date.now() - DONATION_ELIGIBILITY_INTERVAL_MS))
 				) {
 					throw new RequestActionError(
-						'An active, verified, eligible donor with a compatible blood group is required',
+						'An active, verified donor with a compatible blood group is required',
+						409,
+					);
+				}
+				if (!isEligibleToDonate(donor.lastDonated)) {
+					const nextEligible = getNextEligibleDonationDate(donor.lastDonated);
+					throw new RequestActionError(
+						`Donors must wait ${DONATION_ELIGIBILITY_INTERVAL_DAYS} days between donations; you can donate again from ${nextEligible?.toISOString().slice(0, 10)}`,
 						409,
 					);
 				}

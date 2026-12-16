@@ -11,9 +11,10 @@ import { auth } from '../middlewares/auth.middleware.js';
 
 const router: Router = Router();
 
-router.get('/', getAllRequests);
+// Requests carry patient names, so reading them requires a signed-in account.
+router.get('/', auth, getAllRequests);
 
-router.get('/:id', getRequest);
+router.get('/:id', auth, getRequest);
 
 router.post('/new', auth, createRequest);
 

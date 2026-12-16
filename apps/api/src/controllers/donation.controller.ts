@@ -8,6 +8,11 @@ import type {
 import { prismaClient as prisma } from '../lib/prisma.js';
 import type { AuthLocals, JwtPayload } from '../middlewares/auth.middleware.js';
 import { isBloodGroupCompatible } from '../utils/blood-compatibility.js';
+import {
+	DONATION_ELIGIBILITY_INTERVAL_DAYS,
+	getNextEligibleDonationDate,
+	isEligibleToDonate,
+} from '../utils/donor-eligibility.js';
 
 const donationInclude = {
 	donor: {
@@ -232,6 +237,7 @@ export const createDonation = async (
 				status: true,
 				bloodGroup: true,
 				verificationStatus: true,
+				lastDonated: true,
 			},
 		});
 		if (!donor) {
@@ -246,6 +252,14 @@ export const createDonation = async (
 			res.status(409).json({
 				ok: false,
 				message: 'The donor must be active and have a verified blood group before donation',
+			});
+			return;
+		}
+		if (!isEligibleToDonate(donor.lastDonated)) {
+			const nextEligible = getNextEligibleDonationDate(donor.lastDonated);
+			res.status(409).json({
+				ok: false,
+				message: `Donors must wait ${DONATION_ELIGIBILITY_INTERVAL_DAYS} days between donations; this donor can donate again from ${nextEligible?.toISOString().slice(0, 10)}`,
 			});
 			return;
 		}

@@ -7,7 +7,7 @@ import {
 	getHospitalInventory,
 	adjustHospitalInventory,
 } from '../controllers/hospital.controller.js';
-import { admin, auth } from '../middlewares/auth.middleware.js';
+import { admin, auth, staff } from '../middlewares/auth.middleware.js';
 
 /////////////
 const router: Router = Router();
@@ -15,7 +15,7 @@ const router: Router = Router();
 /////////////
 router.get('/', getAllHospitals);
 router.get('/:id', auth, getHospitalById);
-router.get('/:id/inventory', getHospitalInventory);
+router.get('/:id/inventory', auth, staff, getHospitalInventory);
 router.post(
 	'/new', //
 	auth,

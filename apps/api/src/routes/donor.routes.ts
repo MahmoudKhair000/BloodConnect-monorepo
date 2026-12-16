@@ -7,23 +7,36 @@ import {
 	loginDoner,
 	updateDonorVerificationStatus,
 } from '../controllers/donor.controller.js';
-import { auth, owner, ownerOrAdmin } from '../middlewares/auth.middleware.js';
+import {
+	admin,
+	auth,
+	owner,
+	selfOrStaff,
+	staff,
+} from '../middlewares/auth.middleware.js';
 
 // Creating Router
 const router: Router = Router();
 
 // Getting routes
-router.get('/', auth, getAllDonors);
-router.get('/:id', auth, getDonorById);
+// Only staff can list donors; a donor can only read their own record.
+router.get('/', auth, staff, getAllDonors);
+router.get('/:id', auth, selfOrStaff, getDonorById);
 // creating a new donor account
 router.post('/new', createDonor);
 // Logging in as donor
 router.post('/login', loginDoner);
 // Editing a donor account
 router.post('/edit/:id', auth, owner, editDonor);
-router.patch('/:id/verification-status', auth, updateDonorVerificationStatus);
+router.patch(
+	'/:id/verification-status',
+	auth,
+	staff,
+	updateDonorVerificationStatus,
+);
 // Deleting route
-router.delete('/:id', ownerOrAdmin, editDonor);
+// TODO: still wired to `editDonor`; needs a real delete/deactivate handler.
+router.delete('/:id', auth, admin, editDonor);
 
 // Exporting Router
 export default router;
