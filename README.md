@@ -15,6 +15,13 @@ BloodConnect-monorepo/
 └── pnpm-lock.yaml  single lockfile for the whole workspace
 ```
 
+## MVP documentation
+
+- [Combined platform MVP](docs/mvp.md): scope, roles, end-to-end workflows, business rules, acceptance checklist, known gaps, roadmap
+- [API MVP](apps/api/docs/mvp.md): auth model, permission matrix, endpoints, state machines
+- [Client MVP](apps/client/docs/mvp.md): screens per portal, cross-cutting behaviour, UI acceptance criteria
+- [AI-assisted changes log](docs/ai-changelog.md): every change made with an AI assistant, with how it was verified and what is still open
+
 ## Requirements
 
 - Node.js 22 or 24 (Prisma 7 supports 20.19+, 22.12+, 24+)
