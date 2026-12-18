@@ -27,6 +27,19 @@ what is still open, so the work can be reviewed and traced later.
 
 ## Entries
 
+### 2026-12-19 — Commit the pending work
+
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Request:** commit the changes, with details.
+- **Changes:**
+  - committed the four pending batches as `a428f0c` on branch `security-hardening-and-donor-status`;
+  - filled in the commit hash on the six entries below;
+  - `docs/todo.md`: the "commit the pending work" step is checked off.
+- **Why:** record where the work landed.
+- **Verification:** `git status` was clean after the commit.
+- **Not verified / follow-ups:** the branch is not merged or pushed yet.
+- **Commit / PR:** this follow-up commit (docs only)
+
 ### 2026-12-19 — Close the medium-priority gaps: S5, S6, S7, S8, F1, F2, F3 (+S9 in part)
 
 - **Tool / model:** Claude Code (Claude Opus 5.5)
@@ -73,7 +86,7 @@ what is still open, so the work can be reviewed and traced later.
   - S13: a route handler can't see the client's socket IP, so the registration limit may be shared unless a reverse proxy sets `X-Forwarded-For`;
   - JWTs are still not revocable: logout only removes the cookie;
   - still open: S12 (decision), Q2, D2.
-- **Commit / PR:** _pending_
+- **Commit / PR:** `a428f0c`
 
 ### 2026-12-19 — Refresh docs/todo.md
 
@@ -98,7 +111,7 @@ what is still open, so the work can be reviewed and traced later.
 - **Why:** the list was out of date after the 2026-12-19 fixes, and the open decisions were spread through the item rows.
 - **Verification:** re-counted the `err.message` responses and the `402` uses with `grep` across `apps/api/src/controllers`.
 - **Not verified / follow-ups:** none; this is a documentation-only change.
-- **Commit / PR:** _pending_
+- **Commit / PR:** `a428f0c`
 
 ### 2026-12-19 — Close the high-priority security gaps: S1, S2 (+S3), S4, D1
 
@@ -138,7 +151,7 @@ what is still open, so the work can be reviewed and traced later.
   - `POST /hospitals/new` is still open to any admin (S12, needs a decision).
   - The limiter keeps its counters in memory (S14).
   - During this work a slicing mistake temporarily broke `staff.controller.ts`. It was caught by `tsc`, restored from git and redone, and the final diff was reviewed.
-- **Commit / PR:** _pending_
+- **Commit / PR:** `a428f0c`
 
 ### 2026-12-17 — Add a to-do and security-gap tracker
 
@@ -155,7 +168,7 @@ what is still open, so the work can be reviewed and traced later.
   - **Found while checking:** `editStaffMember` saves any field except `role`/`hospitalId` and returns `passwordHash` (S1). Staff login answers an unknown email with a 404 and `ok: true` (S5). Inventory adjustment reads and then writes, so concurrent updates can be lost (D1). About 25 `catch` blocks return the raw `err.message` (S6).
   - **Ruled out:** `editHospital` already accepts only allowed fields.
 - **Not verified / follow-ups:** none of the listed items were fixed in this change. S1, S1's sibling S2, S4 and D1 are the suggested next steps.
-- **Commit / PR:** _pending_
+- **Commit / PR:** `a428f0c`
 
 ### 2026-12-17 — Donor deactivation and reactivation; suspension cancels scheduled donations
 
@@ -199,7 +212,7 @@ what is still open, so the work can be reviewed and traced later.
   - **No undo for cancellations:** reactivating does not restore cancelled donations; they have to be booked again.
   - **No suspend button in the UI:** admins can only suspend through `DELETE /donors/:id`.
   - **Email enumeration (not changed):** `POST /donors/login` still answers differently for an unknown email (404) and a wrong password (402), which reveals which emails are registered. `POST /donors/reactivate` deliberately does not.
-- **Commit / PR:** _pending_
+- **Commit / PR:** `a428f0c`
 
 ### 2026-12-17 — Lock verified blood group; DELETE /donors/:id suspends instead of deleting
 
@@ -236,7 +249,7 @@ what is still open, so the work can be reviewed and traced later.
   - Suspending a donor does not cancel their `SCHEDULED` donations. Decide whether it should.
   - There is no way to reactivate a suspended donor yet (staff have `PUT /staff/status/...`; donors have no equivalent).
   - Only admins can suspend a donor. Donors cannot close their own account.
-- **Commit / PR:** _pending_
+- **Commit / PR:** `a428f0c`
 
 ### 2026-12-16 — Fix auth middleware bugs and enforce the 56-day rule for staff bookings
 

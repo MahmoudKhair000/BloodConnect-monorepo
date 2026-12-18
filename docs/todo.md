@@ -16,7 +16,7 @@ _Last reviewed: 2026-12-19._
 ## 0. Before anything else
 
 - [ ] 🔴 **S** **Install and migrate.** Run `pnpm install` (`express-rate-limit` is a new API dependency), then apply the pending migration `20261217120000_add_donation_cancelled_status` with `pnpm db:migrate` (dev) or `pnpm db:deploy`. The API code already uses `CANCELLED` and `cancelledAt`.
-- [ ] 🔴 **S** **Commit the pending work.** Four batches are uncommitted: the blood-group lock (2026-12-17), donor deactivation/reactivation (2026-12-17), the high-priority security fixes (2026-12-19) and the medium-priority fixes (2026-12-19).
+- [x] 🔴 **S** **Commit the pending work.** Done 2026-12-19 in `a428f0c` (branch `security-hardening-and-donor-status`); merge it into `main` once checked.
 - [ ] 🔴 **S** **Manual run-through against the seeded database.** Nothing since 2026-12-16 has been tested against PostgreSQL or clicked through in the browser; so far there have only been typechecks and tests with an in-memory database fake. Check:
   - [ ] route guards, and the auth middleware status codes (401/403);
   - [ ] the 56-day rule (donor accept and staff booking);
