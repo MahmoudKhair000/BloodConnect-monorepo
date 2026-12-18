@@ -14,6 +14,7 @@ import { listDonors } from '@/lib/donors/api';
 import { listBloodRequests } from '@/lib/requests/api';
 import {
 	formatBloodGroup,
+	formatDonationWaitLabel,
 	formatEnumLabel,
 	isBloodGroupCompatible,
 	type BloodRequest,
@@ -107,7 +108,9 @@ export default function DonationsPage() {
 	];
 	const verifiedDonors = donors.filter(
 		(donor) =>
-			donor.verificationStatus === 'VERIFIED' && donor.bloodGroup !== null,
+			donor.status === 'ACTIVE'
+			&& donor.verificationStatus === 'VERIFIED'
+			&& donor.bloodGroup !== null,
 	);
 	const query = searchQuery.trim().toLowerCase();
 	const matchingDonations = donations.filter((donation) =>
@@ -157,9 +160,12 @@ export default function DonationsPage() {
 		},
 		{
 			id: 'expired' as const,
-			title: 'Expired donations',
+			title: 'Expired and cancelled donations',
 			donations: sortDonations(
-				matchingDonations.filter((donation) => donation.status === 'EXPIRED'),
+				matchingDonations.filter(
+					(donation) =>
+						donation.status === 'EXPIRED' || donation.status === 'CANCELLED',
+				),
 				sectionSorts.expired,
 			),
 		},
@@ -401,12 +407,13 @@ export default function DonationsPage() {
 											key={donor.id}
 											type="button"
 											aria-pressed={selectedDonorId === donor.id}
-											aria-label={`Select ${donor.firstName} ${donor.lastName}, ${formatBloodGroup(donor.bloodGroup)}, ${donor.contactPhone}`}
+											aria-label={`Select ${donor.firstName} ${donor.lastName}, ${formatBloodGroup(donor.bloodGroup)}, ${donor.contactPhone}${formatDonationWaitLabel(donor) ? `. ${formatDonationWaitLabel(donor)}` : ''}`}
+											disabled={formatDonationWaitLabel(donor) !== null}
 											onClick={() => {
 												setSelectedDonorId(donor.id);
 												setDonorSearch(`${donor.firstName} ${donor.lastName}`);
 											}}
-											className={`block w-full border-b border-slate-100 px-3 py-2 text-left last:border-b-0 hover:bg-slate-50 ${
+											className={`block w-full border-b border-slate-100 px-3 py-2 text-left last:border-b-0 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent ${
 												selectedDonorId === donor.id ? 'bg-rose-50' : ''
 											}`}
 										>
@@ -417,6 +424,11 @@ export default function DonationsPage() {
 											<span className="mt-0.5 block text-xs font-normal text-slate-500">
 												{donor.contactPhone}
 											</span>
+											{formatDonationWaitLabel(donor) && (
+												<span className="mt-0.5 block text-xs font-semibold text-amber-700">
+													{formatDonationWaitLabel(donor)}
+												</span>
+											)}
 										</button>
 									))
 								) : verifiedDonors.length ? (

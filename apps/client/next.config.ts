@@ -8,14 +8,10 @@ const monorepoRoot = path.join(__dirname, "../..");
 const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: monorepoRoot,
-  async rewrites() {
-    return [
-      {
-        source: "/backend-api/:path*",
-        destination: `${process.env.BLOODCONNECT_API_URL ?? "http://localhost:4000"}/:path*`,
-      },
-    ];
-  },
+  // /backend-api/* is served by the route handler in
+  // src/app/backend-api/[...path]/route.ts (it keeps the JWT in an httpOnly
+  // cookie), so there is no rewrite here. It reads BLOODCONNECT_API_URL at
+  // request time.
   experimental: {
     agentFeedback: true,
   },

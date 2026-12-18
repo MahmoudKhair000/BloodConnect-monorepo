@@ -3,6 +3,26 @@ import type { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import validator from 'validator';
 import { prismaClient as prisma } from '../lib/prisma.js';
+import { sendServerError } from '../utils/http-errors.js';
+import type { AuthLocals } from '../middlewares/auth.middleware.js';
+
+/** Hospital of the signed-in staff member (the routes guarantee one exists). */
+const getCallerHospitalId = async (res: Response) => {
+	const session = (res.locals as Partial<AuthLocals>).session;
+	if (!session?.id || session.type !== 'staffMember') return null;
+	const caller = await prisma.staffMember.findUnique({
+		where: { id: session.id },
+		select: { hospitalId: true },
+	});
+	return caller?.hospitalId ?? null;
+};
+
+/** Prisma's unique-constraint error (e.g. an email that is already taken). */
+const isUniqueViolation = (err: unknown) =>
+	typeof err === 'object' && err !== null && 'code' in err && err.code === 'P2002';
+
+/** Roles that can be given when creating a staff member (admin has its own route). */
+const creatableStaffRoles = ['COORDINATOR', 'MEDICAL_VERIFIER'] as const;
 
 /* Reading staff members */
 export const getAllStaff = async (
@@ -11,7 +31,14 @@ export const getAllStaff = async (
 ): Promise<void> => {
 	// SERVER TRY/CATCH(500) BLOCK
 	try {
+		// Admins only see the staff of their own hospital.
+		const hospitalId = await getCallerHospitalId(res);
+		if (!hospitalId) {
+			res.status(401).json({ ok: false, message: 'Unauthorized' });
+			return;
+		}
 		const staff = await prisma.staffMember.findMany({
+			where: { hospitalId },
 			omit: { passwordHash: true, role: true },
 		});
 		/////////
@@ -30,9 +57,7 @@ export const getAllStaff = async (
 			data: staff,
 		});
 	} catch (err) {
-		const errMsg =
-			err instanceof Error ? err.message : 'Something went wrong in server!!';
-		res.status(500).json({ ok: false, message: errMsg });
+		sendServerError(res, err, 'Something went wrong in server!!');
 	}
 };
 
@@ -70,11 +95,7 @@ export const getHospitalStaff = async (
 			data: staff,
 		});
 	} catch (err) {
-		const errMsg =
-			err instanceof Error //
-				? err.message
-				: 'Something went wrong in server!!';
-		res.status(500).json({ ok: false, message: errMsg });
+		sendServerError(res, err, 'Something went wrong in server!!');
 	}
 };
 
@@ -116,11 +137,7 @@ export const getStaffMember = async (
 			data: staffMember,
 		});
 	} catch (err) {
-		const errMsg =
-			err instanceof Error //
-				? err.message
-				: 'Something went wrong in server!!';
-		res.status(500).json({ ok: false, message: errMsg });
+		sendServerError(res, err, 'Something went wrong in server!!');
 	}
 };
 
@@ -134,40 +151,46 @@ export const addStaffMember = async (
 
 	// NON-SERVER LOGIC, BEFORE ANY DB OPERATIONS
 	if (role === 'HOSPITAL_ADMIN') {
-		res.status(402).json({
+		res.status(403).json({
 			ok: false,
 			message: 'You are not allowed to add this admin role!!',
 		});
 		///////
 		return;
 	}
-	if (!firstName || !lastName || !email || !password || !hospitalId) {
-		res.status(401).json({
+	if (!firstName || !lastName || !email || !password) {
+		res.status(400).json({
 			ok: false,
 			message: 'Make sure all inputs are included!!',
 		});
 		///////
 		return;
 	}
-
-	if (typeof hospitalId !== 'string' || !validator.isUUID(hospitalId)) {
+	if (typeof email !== 'string' || !validator.isEmail(email)) {
+		res.status(400).json({ ok: false, message: 'A valid email is required' });
+		return;
+	}
+	if (!creatableStaffRoles.includes(role)) {
 		res.status(400).json({
 			ok: false,
-			message: 'A valid hospital Id is required!!',
+			message: 'role must be COORDINATOR or MEDICAL_VERIFIER',
 		});
 		return;
 	}
 
 	// SERVER TRY/CATCH(500) BLOCK
 	try {
-		const hospital = await prisma.hospital.findUnique({
-			where: { id: hospitalId },
-			select: { id: true },
-		});
-		if (!hospital) {
-			res.status(404).json({
+		// New staff always join the admin's own hospital. A different
+		// hospitalId in the body is refused rather than silently ignored.
+		const callerHospitalId = await getCallerHospitalId(res);
+		if (!callerHospitalId) {
+			res.status(401).json({ ok: false, message: 'Unauthorized' });
+			return;
+		}
+		if (hospitalId !== undefined && hospitalId !== callerHospitalId) {
+			res.status(403).json({
 				ok: false,
-				message: 'Hospital was not found!!',
+				message: 'You can only add staff to your own hospital',
 			});
 			return;
 		}
@@ -180,8 +203,9 @@ export const addStaffMember = async (
 				email,
 				role,
 				passwordHash,
-				hospitalId,
+				hospitalId: callerHospitalId,
 			},
+			omit: { passwordHash: true },
 		});
 		/////////////
 		res.status(200).json({
@@ -190,11 +214,11 @@ export const addStaffMember = async (
 			data: staffMember,
 		});
 	} catch (err) {
-		const errMsg =
-			err instanceof Error //
-				? err.message
-				: 'Something went wrong in server!!';
-		res.status(500).json({ ok: false, message: errMsg });
+		if (isUniqueViolation(err)) {
+			res.status(409).json({ ok: false, message: 'That email is already in use' });
+			return;
+		}
+		sendServerError(res, err, 'Something went wrong in server!!');
 	}
 };
 
@@ -203,7 +227,7 @@ export const loginStaffMember = async (
 	res: Response,
 ): Promise<void> => {
 	// REQUSET VARIABLES
-	const { email, password } = req.body as { email: string; password: string };
+	const { email, password } = (req.body ?? {}) as Record<string, unknown>;
 	const jwtSecret = process.env.JWT_SECRET;
 
 	// NON-SERVER LOGIC, BEFORE ANY DB OPERATIONS
@@ -215,8 +239,8 @@ export const loginStaffMember = async (
 		return;
 	}
 
-	if (!email || !password) {
-		res.status(402).json({
+	if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
+		res.status(400).json({
 			ok: false,
 			message: 'Make sure email and password are included!!',
 		});
@@ -227,20 +251,19 @@ export const loginStaffMember = async (
 	// SERVER TRY/CATCH(500) BLOCK
 	try {
 		const user = await prisma.staffMember.findUnique({ where: { email } });
-		if (!user) {
-			res.status(404).json({
-				ok: true,
-				message: 'No staff member with that email was found!!',
-			});
-			///////
+		// Same answer for an unknown email and a wrong password, so the
+		// endpoint can't be used to find out which emails are registered.
+		if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+			res.status(401).json({ ok: false, message: 'Wrong email or password' });
 			return;
 		}
-
-		const isValid = await bcrypt.compare(password, user.passwordHash);
-		if (!isValid) {
-			res.status(402).json({
+		// An inactive or suspended account would get a token that every other
+		// endpoint rejects; refuse it here with a clear message instead.
+		if (user.status !== 'ACTIVE') {
+			res.status(403).json({
 				ok: false,
-				message: 'Wrong password!!',
+				code: user.status === 'SUSPENDED' ? 'ACCOUNT_SUSPENDED' : 'ACCOUNT_INACTIVE',
+				message: `This staff account is ${user.status.toLowerCase()}; contact a hospital administrator`,
 			});
 			return;
 		}
@@ -267,57 +290,71 @@ export const loginStaffMember = async (
 			user: safeUser,
 		});
 	} catch (err) {
-		const errMsg =
-			err instanceof Error //
-				? err.message
-				: 'Something went wrong in server!!';
-		res.status(500).json({ ok: false, message: errMsg });
+		sendServerError(res, err, 'Could not sign in, please try again');
 	}
 };
 
+// Fields an admin may change through this endpoint. Role, status, hospital
+// and password have their own rules and are never written from here.
 export const editStaffMember = async (
 	req: Request,
 	res: Response,
 ): Promise<void> => {
-	// REQUSET VARIABLES
 	const { id } = req.params as { id: string };
-	const update = req.body;
+	const body = req.body as Record<string, unknown> | undefined;
 
-	// NON-SERVER LOGIC, BEFORE ANY DB OPERATIONS
-	if ('role' in update || 'hospitalId' in update) {
-		res.status(403).json({
+	if (!id || !validator.isUUID(id)) {
+		res.status(400).json({ ok: false, message: 'A valid staff member id is required' });
+		return;
+	}
+	if (!body || typeof body !== 'object' || Array.isArray(body)) {
+		res.status(400).json({ ok: false, message: 'A JSON object body is required' });
+		return;
+	}
+
+	const data: { firstName?: string; lastName?: string; email?: string } = {};
+	for (const field of ['firstName', 'lastName', 'email'] as const) {
+		if (!Object.hasOwn(body, field)) continue;
+		const value = body[field];
+		if (typeof value !== 'string' || !value.trim()) {
+			res.status(400).json({
+				ok: false,
+				message: `${field} must be a non-empty string`,
+			});
+			return;
+		}
+		data[field] = value.trim();
+	}
+	if (data.email !== undefined && !validator.isEmail(data.email)) {
+		res.status(400).json({ ok: false, message: 'A valid email is required' });
+		return;
+	}
+	if (Object.keys(data).length === 0) {
+		res.status(400).json({
 			ok: false,
-			message: 'Role could not be updated through this endpoint!!',
+			message: 'Provide at least one of: firstName, lastName, email',
 		});
 		return;
 	}
 
-	if (!id) {
-		res.status(402).json({
-			ok: false,
-			message: 'id was not found!!',
-		});
-		return;
-	}
-
-	// SERVER TRY/CATCH(500) BLOCK
 	try {
 		const staffMember = await prisma.staffMember.update({
 			where: { id },
-			data: update,
+			data,
+			omit: { passwordHash: true },
 		});
-
 		res.status(200).json({
 			ok: true,
 			message: 'Staff member was updated successfully!!',
 			data: staffMember,
 		});
 	} catch (err) {
-		const errMsg =
-			err instanceof Error //
-				? err.message
-				: 'Something went wrong in server!!';
-		res.status(500).json({ ok: false, message: errMsg });
+		if (isUniqueViolation(err)) {
+			res.status(409).json({ ok: false, message: 'That email is already in use' });
+			return;
+		}
+		console.error('[staff] could not update staff member', err);
+		res.status(500).json({ ok: false, message: 'Could not update the staff member' });
 	}
 };
 
@@ -349,6 +386,7 @@ export const updateStaffRole = async (
 		const staffMember = await prisma.staffMember.update({
 			where: { id },
 			data: { role: selectedRole },
+			omit: { passwordHash: true },
 		});
 		res.status(200).json({
 			ok: true,
@@ -356,9 +394,7 @@ export const updateStaffRole = async (
 			data: staffMember,
 		});
 	} catch (err) {
-		const errMsg =
-			err instanceof Error ? err.message : 'Something went wrong!!';
-		res.status(500).json({ ok: false, message: errMsg });
+		sendServerError(res, err, 'Something went wrong!!');
 	}
 };
 
@@ -394,6 +430,7 @@ export const updateStaffStatus = async (
 		const staffMember = await prisma.staffMember.update({
 			where: { id },
 			data: { status },
+			omit: { passwordHash: true },
 		});
 		res.status(200).json({
 			ok: true,
@@ -401,8 +438,6 @@ export const updateStaffStatus = async (
 			data: staffMember,
 		});
 	} catch (err) {
-		const errMsg =
-			err instanceof Error ? err.message : 'Something went wrong in server!!';
-		res.status(500).json({ ok: false, message: errMsg });
+		sendServerError(res, err, 'Something went wrong in server!!');
 	}
 };

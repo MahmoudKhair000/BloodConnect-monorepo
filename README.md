@@ -20,6 +20,7 @@ BloodConnect-monorepo/
 - [Combined platform MVP](docs/mvp.md): scope, roles, end-to-end workflows, business rules, acceptance checklist, known gaps, roadmap
 - [API MVP](apps/api/docs/mvp.md): auth model, permission matrix, endpoints, state machines
 - [Client MVP](apps/client/docs/mvp.md): screens per portal, cross-cutting behaviour, UI acceptance criteria
+- [To-dos and security gaps](docs/todo.md): the prioritised list of open work
 - [AI-assisted changes log](docs/ai-changelog.md): every change made with an AI assistant, with how it was verified and what is still open
 
 ## Requirements

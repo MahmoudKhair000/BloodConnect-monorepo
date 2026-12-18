@@ -85,7 +85,8 @@ export type DonationStatus =
 	| 'COLLECTED'
 	| 'VERIFIED'
 	| 'REJECTED'
-	| 'EXPIRED';
+	| 'EXPIRED'
+	| 'CANCELLED';
 export type InventoryOperation = 'ADD' | 'REMOVE' | 'RESERVE' | 'RELEASE';
 
 export type Donor = {
@@ -97,6 +98,8 @@ export type Donor = {
 	status: AccountStatus;
 	verificationStatus: VerificationStatus;
 	bloodGroup: BloodGroup | null;
+	/** Set when a donation is verified; drives the 56-day rule. */
+	lastDonated?: string | null;
 	updatedAt: string;
 };
 
@@ -119,6 +122,7 @@ export type Hospital = {
 
 export type BloodRequest = {
 	id: string;
+	/** Always present for staff. The API omits it for donors (they see `Request <id>` instead). */
 	patientName: string;
 	bloodGroup: BloodGroup;
 	component: BloodComponent;
@@ -163,12 +167,38 @@ export type Donation = {
 	verifiedAt: string | null;
 	rejectedAt: string | null;
 	expiredAt: string | null;
+	cancelledAt: string | null;
 	createdAt: string;
 	updatedAt: string;
 	donor?: Pick<Donor, 'id' | 'firstName' | 'lastName' | 'bloodGroup'>;
 	hospital?: Pick<Hospital, 'id' | 'name'>;
 	bloodRequest?: { id: string; status: BloodRequestStatus } | null;
 };
+
+/** Minimum days between two donations (the API enforces the same rule). */
+export const DONATION_INTERVAL_DAYS = 56;
+
+/**
+ * The date a donor may donate again, or null when they can donate now
+ * (never donated, or donated at least 56 days ago).
+ */
+export function getDonorNextEligibleDate(
+	donor: Pick<Donor, 'lastDonated'>,
+	now: Date = new Date(),
+): Date | null {
+	if (!donor.lastDonated) return null;
+	const next = new Date(donor.lastDonated);
+	next.setDate(next.getDate() + DONATION_INTERVAL_DAYS);
+	return next > now ? next : null;
+}
+
+/** "Donated recently · eligible again on <date>" label, or null when eligible. */
+export function formatDonationWaitLabel(donor: Pick<Donor, 'lastDonated'>) {
+	const next = getDonorNextEligibleDate(donor);
+	return next
+		? `Donated recently · eligible again on ${next.toLocaleDateString()}`
+		: null;
+}
 
 export function formatBloodGroup(group: BloodGroup | null | undefined) {
 	if (!group) return 'Not provided';

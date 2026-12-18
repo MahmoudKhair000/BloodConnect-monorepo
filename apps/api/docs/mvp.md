@@ -27,21 +27,25 @@ Every rule in this document is enforced on the server.
 
 | Aspect | MVP behaviour |
 | --- | --- |
-| Login | `POST /donors/login`, `POST /staff/login` → `{ ok, token, user }` |
+| Login | `POST /donors/login`, `POST /staff/login` → `{ ok, token, user }`. An unknown email and a wrong password both get `401 "Wrong email or password"`; an account that is not `ACTIVE` gets `403` with `code: ACCOUNT_INACTIVE` or `ACCOUNT_SUSPENDED` |
+| Current account | `GET /me` (auth) → `{ type, ...account }` without `passwordHash` |
 | Token | HS256 JWT signed with `JWT_SECRET`; payload `{ id, email, type: 'donor' \| 'staffMember' }` |
 | Lifetime | Donor 1 hour, staff 3 hours; no refresh endpoint |
-| Transport | `Authorization: Bearer <token>` |
+| Transport | `Authorization: Bearer <token>`. The web client never handles the token: its Next.js proxy keeps it in an httpOnly cookie and adds the header |
 | Per-request check | `auth` loads the user from the DB on every call and refuses any account that is not `ACTIVE` |
-| Guards | `auth`, `admin` (role `HOSPITAL_ADMIN`), `owner` (`:id` = caller), `ownerOrAdmin`; inline role checks in the donation, request and verification handlers |
+| Guards | `auth`, `admin` (role `HOSPITAL_ADMIN`), `owner` (`:id` = caller), `selfOrAdmin` (staff only), `staff` (any staff), `selfOrStaff` (own donor record or any staff), `ownHospital` / `sameHospitalStaff` (target must be the caller's hospital), `notSelf` (no changes to your own role or status); inline role checks in the donation, request and verification handlers |
 | Hospital scope | Staff reads and writes of requests and donations are filtered by `staff.hospitalId` |
 | Passwords | bcrypt, cost 12; `passwordHash` is omitted from every response |
+| Errors | Unexpected failures are logged with the method and URL and answered with a generic `500` (`utils/http-errors.ts` `sendServerError`); unknown routes get a JSON `404` and malformed JSON a `400` (`middlewares/error.middleware.ts`) |
 
 ### Permission matrix
 
 | Action | Donor | Coordinator | Verifier | Admin | Public |
 | --- | :-: | :-: | :-: | :-: | :-: |
 | Register donor / log in | ✅ | ✅ (staff login) | ✅ | ✅ | ✅ |
-| List/read requests, list hospitals, read inventory | ✅ | ✅ | ✅ | ✅ | ✅ |
+| List hospitals | ✅ | ✅ | ✅ | ✅ | ✅ |
+| List/read requests (donors don't get `patientName`) | ✅ | ✅ | ✅ | ✅ | |
+| Read inventory | | ✅ | ✅ | ✅ | |
 | Accept a request | ✅ (verified, compatible, eligible) | | | | |
 | Create / edit / cancel / fulfil requests (own hospital) | | ✅ | ✅ | ✅ | |
 | Record or edit a donation; mark it collected | | ✅ | ✅ | ✅ | |
@@ -58,26 +62,29 @@ All bodies are JSON. Success: `{ ok: true, message, data }`. Error: `{ ok: false
 ### Staff `/staff`
 | Method | Path | Guard | Notes |
 | --- | --- | --- | --- |
-| GET | `/staff` | public | Lists staff without `role` or `passwordHash` (see gap G4) |
-| GET | `/staff/hospital/:hid` | auth, admin | Staff of one hospital |
-| GET | `/staff/member/:id` | auth, admin | |
-| POST | `/staff/login` | public | Returns the JWT (3 h) |
-| POST | `/staff/new` | auth, admin | Body: `firstName, lastName, email, password, hospitalId, role` (not `HOSPITAL_ADMIN`) |
-| POST | `/staff/edit/:id` | auth, admin | |
-| PUT | `/staff/status/:action/:id` | auth, admin | `action`: `activate` \| `inactivate` \| `suspend` |
-| PATCH | `/staff/role/admin/:id` | auth, admin | Promote to `HOSPITAL_ADMIN` |
-| PATCH | `/staff/role/:role/:id` | auth, admin | Other roles |
+| GET | `/staff` | auth, admin | Staff of the admin's own hospital, without `role` or `passwordHash` |
+| GET | `/staff/hospital/:hid` | auth, admin, ownHospital | Staff of the admin's own hospital only |
+| GET | `/staff/member/:id` | auth, admin, sameHospitalStaff | |
+| POST | `/staff/login` | public, rate-limited | Returns the JWT (3 h). `429` after 10 failed attempts per IP + email in 15 minutes |
+| POST | `/staff/new` | auth, admin | Body: `firstName, lastName, email, password, role` (not `HOSPITAL_ADMIN`). Always created in the admin's hospital; a different `hospitalId` → `403` |
+| POST | `/staff/edit/:id` | auth, admin, sameHospitalStaff | Only `firstName, lastName, email` |
+| PUT | `/staff/status/:action/:id` | auth, admin, sameHospitalStaff, notSelf | `action`: `activate` \| `inactivate` \| `suspend` |
+| PATCH | `/staff/role/admin/:id` | auth, admin, sameHospitalStaff, notSelf | Promote to `HOSPITAL_ADMIN` |
+| PATCH | `/staff/role/:role/:id` | auth, admin, sameHospitalStaff, notSelf | Other roles |
 
 ### Donors `/donors`
 | Method | Path | Guard | Notes |
 | --- | --- | --- | --- |
-| POST | `/donors/new` | public | `firstName, lastName, email, password, contactPhone, bloodGroup?`; starts `PENDING` |
-| POST | `/donors/login` | public | Returns the JWT (1 h) |
-| GET | `/donors` | auth | Any account type (see gap G2) |
-| GET | `/donors/:id` | auth | |
-| POST | `/donors/edit/:id` | auth, owner | Writes the body through unfiltered (see gap G1) |
-| PATCH | `/donors/:id/verification-status` | auth + verifier/admin | `{ status: VERIFIED \| REJECTED, bloodGroup? }` |
-| DELETE | `/donors/:id` | ownerOrAdmin only | Broken (see gap G3) |
+| POST | `/donors/new` | public, rate-limited (10/hour per IP) | `firstName, lastName, email, password, contactPhone, bloodGroup?`; starts `PENDING` |
+| POST | `/donors/login` | public, rate-limited | Returns the JWT (1 h). `403` with `code: ACCOUNT_INACTIVE` (deactivated) or `ACCOUNT_SUSPENDED` |
+| POST | `/donors/reactivate` | public, rate-limited (`email`, `password`) | A donor who deactivated their account turns it back on, and is signed in (same response as login). `403` if suspended, `409` if already active |
+| GET | `/donors` | auth, staff | |
+| GET | `/donors/:id` | auth, selfOrStaff | A donor can only read their own record |
+| POST | `/donors/edit/:id` | auth, owner | Accepts only `firstName, lastName, contactPhone, bloodGroup`. Once the donor is `VERIFIED`, changing `bloodGroup` returns `409` |
+| PATCH | `/donors/:id/verification-status` | auth, staff + verifier/admin | `{ status: VERIFIED \| REJECTED, bloodGroup? }` |
+| PATCH | `/donors/:id/deactivate` | auth, owner | The donor sets their own account to `INACTIVE`; their `SCHEDULED` donations are cancelled |
+| PATCH | `/donors/:id/reactivate` | auth, staff | Any staff member reactivates an `INACTIVE` donor; lifting a `SUSPENDED` account needs `HOSPITAL_ADMIN`. Cancelled donations are not restored |
+| DELETE | `/donors/:id` | auth, admin | **Soft delete:** sets the status to `SUSPENDED` and cancels the donor's `SCHEDULED` donations; the record and donation history are kept. `409` if already suspended |
 
 ### Hospitals `/hospitals`
 | Method | Path | Guard | Notes |
@@ -85,15 +92,15 @@ All bodies are JSON. Success: `{ ok: true, message, data }`. Error: `{ ok: false
 | GET | `/hospitals` | public | |
 | GET | `/hospitals/:id` | auth | |
 | POST | `/hospitals/new` | auth, admin | Creates the hospital, its inventory and 32 stock rows |
-| POST | `/hospitals/edit/:id` | auth, admin | `name, city, contactPhone` |
-| GET | `/hospitals/:id/inventory` | public | |
-| POST | `/hospitals/:id/inventory/adjust` | auth, admin | `{ bloodGroup, component, units, operation: ADD \| REMOVE \| RESERVE \| RELEASE }` |
+| POST | `/hospitals/edit/:id` | auth, admin, ownHospital | `name, city, contactPhone` |
+| GET | `/hospitals/:id/inventory` | auth, staff | |
+| POST | `/hospitals/:id/inventory/adjust` | auth, admin, ownHospital | `{ bloodGroup, component, units, operation: ADD \| REMOVE \| RESERVE \| RELEASE }` |
 
 ### Blood requests `/requests`
 | Method | Path | Guard | Notes |
 | --- | --- | --- | --- |
-| GET | `/requests` | public | |
-| GET | `/requests/:id` | public | |
+| GET | `/requests` | auth | `patientName` is left out for donors |
+| GET | `/requests/:id` | auth | Same |
 | POST | `/requests/new` | auth, staff of the target hospital | `patientName, bloodGroup, component, units, hospitalId, requiredBy?` |
 | POST | `/requests/:id/accept` | auth, donor | Creates a 1-unit `SCHEDULED` donation (serialisable transaction) |
 | PATCH | `/requests/edit/:id` | auth, staff of the same hospital | `PENDING` requests only |
@@ -134,11 +141,22 @@ PENDING ──► FULFILLED   (needs Σ available compatible stock ≥ units; de
 SCHEDULED ──► COLLECTED ──► VERIFIED   (+units to inventory[group, component]; needs future expiresAt)
     │             ├───────► REJECTED
     │             └───────► EXPIRED    (needs expiresAt in the past)
-    └───────► REJECTED
+    ├───────► REJECTED
+    └───────► CANCELLED  (automatic: the donor was suspended or deactivated their account)
 ```
 - `COLLECTED` sets `donatedAt` and `donor.lastDonated`.
 - `VERIFIED`, `REJECTED` and `EXPIRED` need the `MEDICAL_VERIFIER` or `HOSPITAL_ADMIN` role.
 - A linked request must be open, at the same hospital, the same component, and compatible with the donor.
+- `CANCELLED` (with `cancelledAt`) is never set through the status endpoint; it is set in the same transaction that suspends or deactivates the donor. A cancelled donation does not stop the donor from accepting the same request again later.
+
+### 5.3a Donor account status
+
+```
+ACTIVE ──► INACTIVE   (donor: PATCH /donors/:id/deactivate)       → SCHEDULED donations cancelled
+ACTIVE ──► SUSPENDED  (admin: DELETE /donors/:id)                  → SCHEDULED donations cancelled
+INACTIVE ──► ACTIVE   (donor: POST /donors/reactivate, or any staff: PATCH /donors/:id/reactivate)
+SUSPENDED ──► ACTIVE  (admin only: PATCH /donors/:id/reactivate)
+```
 
 ### 5.4 Donor acceptance (`POST /requests/:id/accept`)
 
@@ -191,13 +209,13 @@ See `prisma/schema.prisma`. Entities: `Hospital`, `HospitalInventory`,
 
 | ID | Gap | Fix |
 | --- | --- | --- |
-| G1 | `editDonor` writes `req.body` to the DB as-is (mass assignment of `verificationStatus`, `status`, `bloodGroup`, `passwordHash`, …). The client's profile form already sends `bloodGroup`, so a verified donor can change their group today. | Whitelist `firstName, lastName, contactPhone`; lock `bloodGroup` once verified (or reset to `PENDING` on change); hash a new password separately |
-| G2 | Any authenticated donor can list or read all donors | Limit `GET /donors` to staff; allow `GET /donors/:id` for the owner or staff |
-| G3 | `DELETE /donors/:id` has no `auth`, uses a staff-only guard, and calls `editDonor` | Add `auth` and a real deactivate/delete handler, or remove the route |
-| G4 | `GET /staff` is public | Require auth + admin, or remove it |
+| ~~G1~~ | ✅ **Fixed 2026-12-17.** `editDonor` used to write `req.body` to the DB as-is. It now accepts only the listed fields, and the blood group is locked once the donor is verified | See `docs/ai-changelog.md` |
+| ~~G2~~ | ✅ **Fixed 2026-12-16.** Donor list is staff-only; a donor can only read their own record | See `docs/ai-changelog.md` |
+| ~~G3~~ | ✅ **Fixed 2026-12-17.** `DELETE /donors/:id` now requires an admin and suspends the donor (soft delete) | See `docs/ai-changelog.md` |
+| ~~G4~~ | ✅ **Fixed 2026-12-16 / 2026-12-19.** `GET /staff` requires an admin and is scoped to the admin's hospital; all admin actions are hospital-scoped | See `docs/ai-changelog.md` |
 | ~~G5~~ | ✅ **Fixed 2026-12-16.** `auth` used to send `402` for an unknown user, call `toLowerCase` without parentheses, and re-throw after responding | See `docs/ai-changelog.md` |
 | ~~G6~~ | ✅ **Fixed 2026-12-16.** `createDonation` now enforces the 56-day interval through the shared `utils/donor-eligibility.ts` | See `docs/ai-changelog.md` |
 | G7 | Stock already added to inventory has no expiry | Lot table with `expiresAt`, a scheduled expiry job, FIFO deduction |
 | G8 | Logic sits in the controllers; `services/*.ts` are empty; there are no tests | Move the state machines into services; add integration tests against a test DB |
-| G9 | No rate limiting on the login and registration endpoints | Add `express-rate-limit` or similar |
+| ~~G9~~ | ✅ **Fixed 2026-12-19.** Login, donor reactivation and registration are rate-limited | See `docs/ai-changelog.md` |
 | G10 | The README mentions "candidate donors" on requests (that table was dropped) | Update the README |

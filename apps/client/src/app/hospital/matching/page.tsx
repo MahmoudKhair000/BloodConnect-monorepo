@@ -10,6 +10,7 @@ import { listDonors } from '@/lib/donors/api';
 import { getHospitalInventory } from '@/lib/hospitals/api';
 import {
 	formatBloodGroup,
+	formatDonationWaitLabel,
 	formatEnumLabel,
 	isBloodGroupCompatible,
 	type BloodRequest,
@@ -334,6 +335,11 @@ export default function MatchingPage() {
 													<p className="mt-1 text-xs text-slate-500">
 														{formatBloodGroup(donor.bloodGroup)}
 													</p>
+													{formatDonationWaitLabel(donor) && (
+														<p className="mt-1 text-xs font-semibold text-amber-700">
+															{formatDonationWaitLabel(donor)}
+														</p>
+													)}
 												</div>
 												<StatusBadge
 													label={formatEnumLabel(donor.verificationStatus)}
@@ -342,15 +348,18 @@ export default function MatchingPage() {
 											</div>
 											<button
 												type="button"
+												disabled={formatDonationWaitLabel(donor) !== null}
 												onClick={() => {
 													setSelectedDonorId(donor.id);
 													setDonationError('');
 												}}
-												className="mt-3 min-h-10 rounded-lg border border-emerald-700 px-3 text-xs font-bold text-emerald-800"
+												className="mt-3 min-h-10 rounded-lg border border-emerald-700 px-3 text-xs font-bold text-emerald-800 disabled:cursor-not-allowed disabled:border-slate-300 disabled:text-slate-400"
 											>
-												{selectedDonorId === donor.id
-													? 'Selected'
-													: 'Select donor'}
+												{formatDonationWaitLabel(donor)
+													? 'Not eligible yet'
+													: selectedDonorId === donor.id
+														? 'Selected'
+														: 'Select donor'}
 											</button>
 										</li>
 									))}

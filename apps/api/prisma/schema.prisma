@@ -40,6 +40,7 @@ enum DonationStatus {
   VERIFIED
   REJECTED
   EXPIRED
+  CANCELLED // set automatically when the donor is suspended or deactivates their account
 }
 
 enum BloodGroup {
@@ -168,6 +169,7 @@ model Donation {
   verifiedAt        DateTime?
   rejectedAt        DateTime?
   expiredAt         DateTime?
+  cancelledAt       DateTime?
   donatedAt         DateTime       @default(now())
   expiresAt         DateTime?
   createdAt         DateTime       @default(now())

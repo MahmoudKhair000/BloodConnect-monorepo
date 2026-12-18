@@ -186,7 +186,7 @@ export function DashboardShell({
 						</div>
 						<button
 							type="button"
-							onClick={logout}
+							onClick={() => void logout()}
 							aria-label="Sign out"
 							className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
 						>

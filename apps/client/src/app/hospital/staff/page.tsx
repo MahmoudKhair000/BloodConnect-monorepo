@@ -247,6 +247,12 @@ export default function StaffPage() {
 										{formatEnumLabel(member.status)}
 									</td>
 									<td className="px-5 py-4">
+										{member.id === user?.id ? (
+											// The API refuses changes to your own role or status (prevents lock-outs).
+											<span className="text-[10px] font-semibold text-slate-500">
+												You
+											</span>
+										) : (
 										<div className="flex flex-wrap gap-2">
 											{user?.role === 'HOSPITAL_ADMIN'
 												&& member.status !== 'ACTIVE' && (
@@ -285,6 +291,7 @@ export default function StaffPage() {
 												</select>
 											)}
 										</div>
+										)}
 									</td>
 								</tr>
 							))}

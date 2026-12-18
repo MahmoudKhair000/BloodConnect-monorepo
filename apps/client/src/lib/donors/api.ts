@@ -5,7 +5,8 @@ export type UpdateDonorData = {
   firstName: string;
   lastName: string;
   contactPhone: string;
-  bloodGroup: string | null;
+  /** Omit once the donor is VERIFIED: the API refuses to change a verified group. */
+  bloodGroup?: string | null;
 };
 
 export function listDonors() {
@@ -18,6 +19,29 @@ export function getDonor(id: string) {
 
 export function updateDonor(id: string, data: UpdateDonorData) {
   return apiRequest<Donor>(`donors/edit/${id}`, { method: "POST", body: data });
+}
+
+export type DonorStatusChange = {
+  donor: Donor;
+  cancelledDonations: number;
+};
+
+/** The signed-in donor deactivates their own account. */
+export function deactivateOwnDonorAccount(id: string) {
+  return apiRequest<DonorStatusChange>(`donors/${id}/deactivate`, { method: "PATCH" });
+}
+
+/**
+ * A hospital admin suspends a donor (DELETE /donors/:id). The donor can no
+ * longer sign in, and their scheduled donations are cancelled.
+ */
+export function suspendDonor(id: string) {
+  return apiRequest<DonorStatusChange>(`donors/${id}`, { method: "DELETE" });
+}
+
+/** Staff reactivate a donor (a suspended donor needs a hospital admin). */
+export function reactivateDonor(id: string) {
+  return apiRequest<Donor>(`donors/${id}/reactivate`, { method: "PATCH" });
 }
 
 export function updateDonorVerificationStatus(

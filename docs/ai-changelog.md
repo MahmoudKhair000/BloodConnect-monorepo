@@ -27,6 +27,217 @@ what is still open, so the work can be reviewed and traced later.
 
 ## Entries
 
+### 2026-12-19 — Close the medium-priority gaps: S5, S6, S7, S8, F1, F2, F3 (+S9 in part)
+
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Request:** leave testing for later and work through the medium-priority gaps in `docs/todo.md`.
+- **Changes:**
+  - **S6, raw errors in 500s:**
+    - new `apps/api/src/utils/http-errors.ts`: `sendServerError(res, err, message)` logs the method, URL and error, then returns a generic `500`;
+    - all five controllers: 28 `catch` blocks that sent `err.message` now call it. The deliberate `409` messages (`RequestActionError`, `DonationConflictError`) are kept;
+    - `apps/api/src/middlewares/error.middleware.ts` (was empty): JSON `404` for unknown routes and a last-resort error handler (malformed JSON → `400`, other errors → `sendServerError`). Mounted last in `app.ts`.
+  - **S5, email enumeration** (`donor.controller.ts`, `staff.controller.ts`):
+    - both logins answer `401 "Wrong email or password"` for an unknown email and for a wrong password;
+    - staff login now reads the body safely, answers missing fields with `400`, and refuses an account that is not `ACTIVE` with `403` and `code: ACCOUNT_INACTIVE` / `ACCOUNT_SUSPENDED` (it didn't check status before);
+    - donor login: a missing `JWT_SECRET` is now a `500`.
+  - **S9, in part:** no `402`s are left. Hospital create with missing fields → `400`; staff create with role `HOSPITAL_ADMIN` → `403`.
+  - **S7, patient names** (`blood-request.controller.ts`): `GET /requests` and `GET /requests/:id` omit `patientName` when the caller is a donor. The client type documents this (`lib/bloodconnect.ts`).
+  - **F3, fresh session data:**
+    - new `GET /me` (`controllers/me.controller.ts`, `routes/me.routes.ts`, mounted in `app.ts`), which returns `{ type, ...account }` without the hash;
+    - `AuthProvider.tsx` restores the saved user, then confirms and refreshes it with `/me`; `401`/`403` signs the user out.
+  - **S8, token storage** (client):
+    - new `src/app/backend-api/[...path]/route.ts` replaces the `next.config.ts` rewrite. It forwards every method to `BLOODCONNECT_API_URL` (read at request time) and adds `Authorization: Bearer` from the httpOnly `bc_session` cookie. On a successful donor login, donor reactivation or staff login, it moves the token from the body into the cookie (`SameSite=Lax`, `Secure` in production, 1 h donor / 3 h staff). It also blocks cross-site writes with `403`, clears the cookie on a `401`, passes the rate-limit headers through, and returns `502` when the API is down;
+    - new `src/lib/session.ts` (cookie settings, sign-in paths, cross-site check) and `src/app/session/logout/route.ts` (`POST`, clears the cookie);
+    - `lib/apiConfig.ts`: removed `getJWToken` / `setJWToken` / `delJWToken` and the `Authorization` header; a `401` outside sign-in fires `bloodconnect:unauthorized`; added `endSession()`;
+    - `AuthProvider.tsx`: `login(user)` takes no token, only a user snapshot is stored, the old `token` key is removed on load, it listens for the unauthorized event, and `logout` is async and clears the cookie;
+    - `AuthForm.tsx` no longer expects a token in the response; `lib/auth/api.ts` drops `token` from `AuthResponse` and adds `getCurrentAccount()` / `CurrentAccount`;
+    - `DashboardShell.tsx` and `donor/profile/page.tsx` await the async `logout`.
+  - **F1, suspend button:** `lib/donors/api.ts` adds `suspendDonor(id)`. `hospital/donors/page.tsx` adds a **Suspend** button for hospital admins on non-suspended donors, a confirmation `Modal`, and a notice with the number of cancelled donations.
+  - **F2, 56-day window in pickers:**
+    - `lib/bloodconnect.ts` adds `lastDonated` to `Donor`, plus `DONATION_INTERVAL_DAYS`, `getDonorNextEligibleDate` and `formatDonationWaitLabel`;
+    - the matching, requests and donations pages show "Donated recently · eligible again on …" and disable those donors.
+  - **OpenAPI** (`config/openapi.ts`): new `Session` tag and `/me`; the login responses list `400`/`401`/`403` with codes; the request reads note the `patientName` omission.
+  - **Docs:**
+    - `docs/todo.md`: moved S5–S8, F1–F3 and part of S9 to Done; narrowed S9 to the `404` on empty staff lists; S13 now explains the route handler's IP limitation; refreshed the run-through checklist and the suggested order;
+    - MVP docs: architecture and session sections, gap rows (combined #8, client C1/C2), page table;
+    - fixed pre-existing drift in `apps/api/docs/mvp.md`: `GET /requests*` and the inventory read were listed as public, but they require auth (staff for inventory) since 2026-12-16.
+- **Why:** these were the 🟠 items in `docs/todo.md`. They cover login responses that revealed registered emails, internal errors sent to clients, patient names visible to donors, a token any injected script could read, and stale session data. On the staff side, there was no suspend button and the pickers still offered donors who can't donate yet.
+- **Verification:**
+  - `tsc --noEmit` passes for the API and the client; `eslint` passes on every changed client file (the API has no ESLint config);
+  - API smoke script (Express app with faked Prisma models, deleted afterwards), 14/14 passed: identical 401s for an unknown email and a wrong password (donor and staff), staff missing fields → 400, suspended staff → 403 `ACCOUNT_SUSPENDED`, `/me` for donor and staff without the hash, `/me` without a token → 401, `patientName` omitted for donors and kept for staff, a DB error → generic 500 with the detail logged;
+  - error middleware smoke: malformed JSON → `400` JSON, unknown route → `404` JSON;
+  - proxy smoke (the route handlers called directly against a stub upstream), 9/9 passed: the token moved into an httpOnly cookie and stripped from the body (donor and staff, correct Max-Age), body and query forwarded, bearer added from the cookie, cross-site `DELETE` and logout blocked before reaching the API, a `401` clears the cookie, logout clears it, API down → `502`.
+- **Not verified / follow-ups:**
+  - nothing has run against PostgreSQL or in a real browser (`next dev` / `next build` not run); see the run-through checklist in `docs/todo.md`;
+  - everyone has to sign in again once after this change (the old `localStorage` token is discarded);
+  - S13: a route handler can't see the client's socket IP, so the registration limit may be shared unless a reverse proxy sets `X-Forwarded-For`;
+  - JWTs are still not revocable: logout only removes the cookie;
+  - still open: S12 (decision), Q2, D2.
+- **Commit / PR:** _pending_
+
+### 2026-12-19 — Refresh docs/todo.md
+
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Request:** update the to-do list.
+- **Changes** (`docs/todo.md`):
+  - **Section 0:**
+    - added `pnpm install` (new dependency) next to the migration step;
+    - added "commit the three pending batches";
+    - extended the manual run-through checklist with the 2026-12-19 fixes: hospital scoping, staff create and edit, rate limits, concurrent inventory.
+  - **New "Open decisions" table:** S12 (who creates hospitals), D3 (restore cancelled donations?), Q1 (which test database), each with a recommendation.
+  - **New "Suggested order" list.**
+  - **Security table:** sorted by priority, then size.
+    - S6 re-counted: about 20 raw-error `catch` blocks remain; the deliberate 409 messages are excluded.
+    - S9 now lists the remaining `402` uses and the `ok: true` 404 exactly.
+  - **Other items:**
+    - Q1: names the cases to cover.
+    - Q5: mentions the repeated lookups of the calling user.
+    - Q6: `dist` lacks every change since 2026-12-16.
+    - W2: lists the newer behaviour missing from the API README.
+    - F6: S2 is done; it now needs the S12 decision.
+- **Why:** the list was out of date after the 2026-12-19 fixes, and the open decisions were spread through the item rows.
+- **Verification:** re-counted the `err.message` responses and the `402` uses with `grep` across `apps/api/src/controllers`.
+- **Not verified / follow-ups:** none; this is a documentation-only change.
+- **Commit / PR:** _pending_
+
+### 2026-12-19 — Close the high-priority security gaps: S1, S2 (+S3), S4, D1
+
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Request:** discuss and solve the highest-priority gaps in `docs/todo.md`.
+- **Changes:**
+  - **S1, staff mass assignment and hash leaks** (`apps/api/src/controllers/staff.controller.ts`):
+    - `editStaffMember` accepts only `firstName`, `lastName` and `email` (validated; a taken email → 409). It used to write any field except `role`/`hospitalId`, including `passwordHash` and `status`.
+    - `passwordHash` is no longer returned by staff create, edit, role change or status change; all four used to return it.
+    - `addStaffMember` validates the email and the role.
+  - **S2 + S3, hospital scoping** (`apps/api/src/middlewares/auth.middleware.ts`, staff and hospital routes):
+    - New guards: `ownHospital(param)`, `sameHospitalStaff` and `notSelf`.
+    - They apply to: hospital edit; inventory adjust; staff list by hospital; staff member read and edit; staff status and role.
+    - `addStaffMember` always creates the member in the admin's hospital; a different `hospitalId` → 403.
+    - `GET /staff` returns only the admin's own hospital.
+    - Admins can't change their own role or status, so the last admin can't lock everyone out.
+  - **S4, rate limiting** (new `apps/api/src/middlewares/rate-limit.middleware.ts`, the `express-rate-limit` 8.7.6 dependency, `app.ts`, donor and staff routes):
+    - Staff login, donor login and donor reactivation: 10 failed attempts per IP + email per 15 minutes; successful attempts don't count.
+    - Donor registration: 10 per IP per hour.
+    - `trust proxy` is set to loopback/link-local/private addresses, so the Next.js proxy's `X-Forwarded-For` is trusted and a direct request from the internet can't spoof it.
+  - **D1, inventory race** (`apps/api/src/controllers/hospital.controller.ts`): `adjustHospitalInventory` makes each operation one conditional `updateMany` (increment/decrement plus a `gte` guard) instead of read → compute → write.
+  - `apps/api/src/config/openapi.ts`: staff create (`hospitalId` optional, 403/409), staff edit (fields, secured), 429 on both logins.
+  - `apps/client/src/app/hospital/staff/page.tsx`: the admin's own row shows "You" instead of role and status controls, which the API now refuses.
+  - `docs/todo.md`, `docs/mvp.md`, `apps/api/docs/mvp.md`: S1–S4 and D1 moved to Done; new items S12–S14; endpoint rows and guards updated; G4 and G9 marked fixed.
+- **Why:** these were the 🔴 items in `docs/todo.md`: an admin call could overwrite password hashes and responses leaked them; admins could manage other hospitals; logins could be brute-forced; concurrent inventory adjustments could lose updates.
+- **Verification:**
+  - API and client `tsc --noEmit` pass; `eslint` passes on the staff page.
+  - HTTP smoke tests ran against the real Express app with an in-memory fake of Prisma.
+    - **S1:** forbidden fields are ignored (only `firstName` stored); no hash in any response; a forbidden-only body or a bad email → 400.
+    - **S2:** all 8 cross-hospital actions → 403; an unknown staff id → 404; `GET /staff` returns only H1; staff create without `hospitalId` or with the own one → created in H1; another `hospitalId` → 403; a duplicate email → 409; an invalid role → 400.
+    - **Self lock-out:** an admin suspending or demoting themselves → 403.
+    - **D1:** two concurrent `REMOVE 3` from 5 → one 200 and one 409, ending at 2. `RESERVE`, `RELEASE` and `ADD` arithmetic correct; over-release → 409.
+    - **S4:** failed login attempts 1–10 → 402; attempt 11 → 429; a different email from the same IP is not limited.
+- **Not verified / follow-ups:**
+  - The D1 test shows the logic is right, but only real PostgreSQL proves the atomicity; nothing ran against a database.
+  - Whether the Next.js proxy sends `X-Forwarded-For` is unchecked (S13).
+  - `POST /hospitals/new` is still open to any admin (S12, needs a decision).
+  - The limiter keeps its counters in memory (S14).
+  - During this work a slicing mistake temporarily broke `staff.controller.ts`. It was caught by `tsc`, restored from git and redone, and the final diff was reviewed.
+- **Commit / PR:** _pending_
+
+### 2026-12-17 — Add a to-do and security-gap tracker
+
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Request:** make a file of to-dos and security gaps to focus on later.
+- **Changes:**
+  - `docs/todo.md` (new): one prioritised list of open work.
+    - Items carry a priority (🔴🟠🟢) and a size (S/M/L).
+    - Sections: before anything else, security gaps (S1–S10), data integrity (D1–D3), features and UX (F1–F7), code quality and tests (Q1–Q6), docs (W1–W3), and a Done log.
+    - It pulls together the open gap rows from the three MVP docs and the follow-ups from earlier changelog entries.
+  - `README.md`: links to the new file.
+- **Why:** open items were spread across three MVP docs and several changelog entries.
+- **Verification:** checked the new items against the code.
+  - **Found while checking:** `editStaffMember` saves any field except `role`/`hospitalId` and returns `passwordHash` (S1). Staff login answers an unknown email with a 404 and `ok: true` (S5). Inventory adjustment reads and then writes, so concurrent updates can be lost (D1). About 25 `catch` blocks return the raw `err.message` (S6).
+  - **Ruled out:** `editHospital` already accepts only allowed fields.
+- **Not verified / follow-ups:** none of the listed items were fixed in this change. S1, S1's sibling S2, S4 and D1 are the suggested next steps.
+- **Commit / PR:** _pending_
+
+### 2026-12-17 — Donor deactivation and reactivation; suspension cancels scheduled donations
+
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Request:** suspending should cancel scheduled donations; add a route to reactivate donors, for staff and for donors; let a donor deactivate their own account.
+- **Changes:**
+  - **Database:** new `CANCELLED` value on `DonationStatus` and a new `Donation.cancelledAt` column.
+    - `apps/api/prisma/schema.prisma`.
+    - `apps/api/prisma/migrations/20261217120000_add_donation_cancelled_status/migration.sql` (hand-written).
+    - The Prisma client was regenerated.
+  - `apps/api/src/controllers/donor.controller.ts`:
+    - **Shared status change:** `changeDonorAccountStatus` sets the donor's status. If the new status isn't `ACTIVE`, it also cancels the donor's `SCHEDULED` donations in the same transaction. Collected and later donations are untouched.
+    - **`suspendDonor`** now uses it, so suspending cancels scheduled donations.
+    - **New `deactivateDonor`** (`PATCH /donors/:id/deactivate`, the donor themself): sets `INACTIVE`.
+    - **New `reactivateDonor`** (`PATCH /donors/:id/reactivate`, staff): any staff member can reactivate an `INACTIVE` donor; lifting a suspension needs `HOSPITAL_ADMIN`.
+    - **New `reactivateOwnDonorAccount`** (`POST /donors/reactivate`, public, email + password): an inactive donor has no token, so the credentials are checked here instead. It works only on `INACTIVE` accounts, not `SUSPENDED`, and signs the donor in on success.
+    - **Login:** returns a 403 with `code: ACCOUNT_INACTIVE` or `ACCOUNT_SUSPENDED`. Token issuing moved into `issueDonorSession`, which login and reactivation share.
+  - `apps/api/src/routes/donor.routes.ts`: wired up the three new routes.
+  - `apps/api/src/controllers/donation.controller.ts`: added the `cancelledAt` timestamp case.
+  - `apps/api/src/controllers/blood-request.controller.ts`: a `CANCELLED` donation no longer blocks accepting the same request again.
+  - `apps/api/src/config/openapi.ts`: documented the new routes, the login 403 codes, and that suspension cancels donations.
+  - **Client:**
+    - `apps/client/src/lib/apiConfig.ts`: new `ApiError` that carries the HTTP status and the API's `code`.
+    - `apps/client/src/lib/bloodconnect.ts`: added `CANCELLED` and `cancelledAt` to the types.
+    - `apps/client/src/lib/auth/api.ts`, `apps/client/src/lib/donors/api.ts`: new API calls.
+    - `apps/client/src/components/shared/AuthForm.tsx`: a deactivated donor signing in is offered **Reactivate my account**. Session setup moved into `finishSignIn`.
+    - `apps/client/src/app/donor/profile/page.tsx`: a **Deactivate my account** section, confirmed in the app's `Modal`; it signs the donor out on success.
+    - `apps/client/src/app/hospital/donors/page.tsx`: account-status badge, and a **Reactivate** button for staff (suspended donors: admins only).
+    - `apps/client/src/app/hospital/donations/page.tsx`: cancelled donations are listed under "Expired and cancelled donations", and the donor picker now leaves out donors who aren't active.
+  - `docs/mvp.md`, `apps/api/docs/mvp.md`, `apps/client/docs/mvp.md`: endpoints, donation and account state machines, screens.
+- **Why:** a suspended or inactive donor kept scheduled donations; there was no way back from suspension; donors could not pause their account.
+- **Verification:**
+  - `prisma validate` and `prisma generate` pass. API and client `tsc --noEmit` pass. `eslint` passes on the 8 changed client files.
+  - Called the handlers directly with in-memory fakes for `donor`, `donation`, `staffMember` and `$transaction`. Everything behaved as expected:
+    - suspend and deactivate each cancel exactly the 2 `SCHEDULED` donations and set `cancelledAt`; the `COLLECTED` one is left alone;
+    - login returns `ACCOUNT_INACTIVE` or `ACCOUNT_SUSPENDED`;
+    - self-reactivation: a wrong password or unknown email gives the same 401; an inactive account → 200 with a token; already active → 409; suspended → 403;
+    - staff reactivation: a coordinator lifting a suspension → 403; an admin → 200; an inactive donor reactivated by a coordinator → 200; an already active donor → 409.
+- **Not verified / follow-ups:**
+  - **Migration not applied anywhere yet:** run `pnpm db:migrate` (dev) or `pnpm db:deploy`. Nothing was tested against PostgreSQL, and the client screens were not clicked through.
+  - **No undo for cancellations:** reactivating does not restore cancelled donations; they have to be booked again.
+  - **No suspend button in the UI:** admins can only suspend through `DELETE /donors/:id`.
+  - **Email enumeration (not changed):** `POST /donors/login` still answers differently for an unknown email (404) and a wrong password (402), which reveals which emails are registered. `POST /donors/reactivate` deliberately does not.
+- **Commit / PR:** _pending_
+
+### 2026-12-17 — Lock verified blood group; DELETE /donors/:id suspends instead of deleting
+
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Request:** lock a donor's blood group once it is verified, and suspend donors on the DELETE request.
+- **Changes:**
+  - `apps/api/src/controllers/donor.controller.ts`:
+    - `editDonor` accepts only `firstName`, `lastName`, `contactPhone` and `bloodGroup`, with validation. Every other field is ignored, which closes the mass-assignment hole (`verificationStatus`, `status`, `passwordHash`, …).
+    - Changing `bloodGroup` on a `VERIFIED` donor returns 409. Re-sending the same value is allowed.
+    - The response no longer includes `passwordHash`.
+    - Database errors return a generic 500 and are logged on the server.
+    - New `suspendDonor`: sets `status = SUSPENDED` and returns 404 or 409 for a missing or already-suspended donor. Records are never hard-deleted, so donation history is kept.
+    - `loginDoner` refuses suspended or inactive accounts with 403. Before, it issued a token that every other endpoint then rejected.
+  - `apps/api/src/routes/donor.routes.ts`: `DELETE /donors/:id` → `auth, admin, suspendDonor`.
+  - `apps/api/src/config/openapi.ts`: documented the editable fields, the 409 lock, and the suspend behaviour, and marked both routes as secured.
+  - `apps/client/src/app/donor/profile/page.tsx`: the blood group select is disabled once the donor is `VERIFIED`, with a hint, and `bloodGroup` is left out of the save request. Without this, a verified donor saving their name would get the new 409.
+  - `apps/client/src/lib/donors/api.ts`: `UpdateDonorData.bloodGroup` is now optional.
+  - `docs/mvp.md`, `apps/api/docs/mvp.md`, `apps/client/docs/mvp.md`:
+    - marked G1, G3 and C0 (combined 1 and 3) as fixed;
+    - marked G2 and G4 (combined 2) as fixed, since the 2026-12-16 route-guard change had already closed them;
+    - updated the donor endpoint rows and the guards row.
+  - **Correction:** the 2026-12-16 `selfOrAdmin` rename entry says `apps/api/docs/mvp.md` was updated, but that doc edit was lost before commit (probably overwritten by an editor buffer). It has now been applied.
+- **Why:** donors could change their own verified blood group or verification status; the DELETE route was broken; a suspended donor could still get a login token.
+- **Verification:**
+  - API and client `tsc --noEmit` pass; `eslint` passes on the changed client files.
+  - Called `editDonor` and `suspendDonor` directly with an in-memory fake of `prisma.donor`. These behaved as expected:
+    - changing a verified group returns 409; the same group plus a name change returns 200;
+    - a body with only forbidden fields returns 400; mixed fields write only `{lastName}`;
+    - a pending donor can set a group;
+    - an invalid group, an empty name or a bad id returns 400;
+    - suspend returns 200, then 409 when repeated, and 404 for a missing donor.
+- **Not verified / follow-ups:**
+  - Not tested against a real database or through HTTP, because no PostgreSQL was running. The login 403 and the profile UI were not exercised.
+  - Suspending a donor does not cancel their `SCHEDULED` donations. Decide whether it should.
+  - There is no way to reactivate a suspended donor yet (staff have `PUT /staff/status/...`; donors have no equivalent).
+  - Only admins can suspend a donor. Donors cannot close their own account.
+- **Commit / PR:** _pending_
+
 ### 2026-12-16 — Fix auth middleware bugs and enforce the 56-day rule for staff bookings
 
 - **Tool / model:** Claude Code (Claude Opus 5.5)
