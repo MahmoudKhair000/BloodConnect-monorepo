@@ -4,7 +4,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '@/components/shared/AuthProvider';
 import { ErrorState, LoadingState } from '@/components/shared/ApiState';
 import { Modal } from '@/components/ui/Modal';
-import { listDonors, updateDonorVerificationStatus } from '@/lib/donors/api';
+import {
+	listDonors,
+	reactivateDonor,
+	suspendDonor,
+	updateDonorVerificationStatus,
+} from '@/lib/donors/api';
 import {
 	formatBloodGroup,
 	formatEnumLabel,
@@ -42,6 +47,9 @@ export default function DonorsPage() {
 	const [otherDonorFilter, setOtherDonorFilter] =
 		useState<OtherDonorFilter>('all');
 	const [verifyingDonor, setVerifyingDonor] = useState<Donor | null>(null);
+	const [suspendingDonor, setSuspendingDonor] = useState<Donor | null>(null);
+	const [suspendError, setSuspendError] = useState('');
+	const [notice, setNotice] = useState('');
 	const [selectedBloodGroup, setSelectedBloodGroup] = useState<BloodGroup | ''>(
 		'',
 	);
@@ -92,6 +100,68 @@ export default function DonorsPage() {
 		}
 	}
 
+	async function reactivate(donor: Donor) {
+		setBusy(donor.id);
+		setError('');
+		try {
+			await reactivateDonor(donor.id);
+			await load();
+		} catch (caught) {
+			setError(
+				caught instanceof Error
+					? caught.message
+					: 'Could not reactivate the donor.',
+			);
+		} finally {
+			setBusy('');
+		}
+	}
+
+	// Only hospital admins can suspend (the API enforces the same rule).
+	const canSuspend = (donor: Donor) =>
+		user?.role === 'HOSPITAL_ADMIN' && donor.status !== 'SUSPENDED';
+
+	function openSuspendModal(donor: Donor) {
+		setSuspendError('');
+		setNotice('');
+		setSuspendingDonor(donor);
+	}
+
+	async function confirmSuspend() {
+		if (!suspendingDonor) return;
+		const donor = suspendingDonor;
+		setBusy(donor.id);
+		setSuspendError('');
+		try {
+			const result = await suspendDonor(donor.id);
+			setSuspendingDonor(null);
+			setNotice(
+				`${donor.firstName} ${donor.lastName} was suspended${
+					result.cancelledDonations
+						? `, and ${result.cancelledDonations} scheduled donation${
+								result.cancelledDonations === 1 ? ' was' : 's were'
+							} cancelled`
+						: ''
+				}.`,
+			);
+			await load();
+		} catch (caught) {
+			setSuspendError(
+				caught instanceof Error
+					? caught.message
+					: 'Could not suspend the donor.',
+			);
+		} finally {
+			setBusy('');
+		}
+	}
+
+	// Any staff member can reactivate an inactive donor; lifting a
+	// suspension needs a hospital admin (the API enforces the same rule).
+	const canReactivate = (donor: Donor) =>
+		donor.status === 'INACTIVE'
+		|| (donor.status === 'SUSPENDED' && user?.role === 'HOSPITAL_ADMIN');
+
 	function openVerificationModal(donor: Donor) {
 		setError('');
 		setVerifyingDonor(donor);
@@ -134,6 +204,7 @@ export default function DonorsPage() {
 			donor.contactPhone,
 			formatBloodGroup(donor.bloodGroup),
 			formatEnumLabel(donor.verificationStatus),
+			formatEnumLabel(donor.status),
 		].some((value) => value.toLowerCase().includes(query)),
 	);
 	const sortDonors = (items: Donor[]) =>
@@ -171,6 +242,14 @@ export default function DonorsPage() {
 				</p>
 			</div>
 			{error && !verifyingDonor && <ErrorState message={error} />}
+			{notice && (
+				<div
+					role="status"
+					className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+				>
+					{notice}
+				</div>
+			)}
 			<div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
 				<label className="text-xs font-bold text-slate-700">
 					Search donors
@@ -310,9 +389,42 @@ export default function DonorsPage() {
 										Updated {new Date(donor.updatedAt).toLocaleString()}
 									</p>
 								</div>
-								<span className="w-fit rounded-full bg-slate-100 px-3 py-1 text-[10px] font-bold text-slate-700">
-									{formatEnumLabel(donor.verificationStatus)}
-								</span>
+								<div className="flex flex-wrap items-center gap-2">
+									{donor.status !== 'ACTIVE' && (
+										<span
+											className={`w-fit rounded-full px-3 py-1 text-[10px] font-bold ${
+												donor.status === 'SUSPENDED'
+													? 'bg-red-50 text-red-700'
+													: 'bg-amber-50 text-amber-700'
+											}`}
+										>
+											Account {formatEnumLabel(donor.status).toLowerCase()}
+										</span>
+									)}
+									<span className="w-fit rounded-full bg-slate-100 px-3 py-1 text-[10px] font-bold text-slate-700">
+										{formatEnumLabel(donor.verificationStatus)}
+									</span>
+									{canReactivate(donor) && (
+										<button
+											type="button"
+											disabled={busy === donor.id}
+											onClick={() => reactivate(donor)}
+											className="min-h-9 rounded-xl border border-emerald-200 px-3 text-xs font-bold text-emerald-700 hover:bg-emerald-50 disabled:opacity-60"
+										>
+											{busy === donor.id ? 'Reactivating...' : 'Reactivate'}
+										</button>
+									)}
+									{canSuspend(donor) && (
+										<button
+											type="button"
+											disabled={busy === donor.id}
+											onClick={() => openSuspendModal(donor)}
+											className="min-h-9 rounded-xl border border-red-200 px-3 text-xs font-bold text-red-700 hover:bg-red-50 disabled:opacity-60"
+										>
+											Suspend
+										</button>
+									)}
+								</div>
 							</article>
 						))}
 					</div>
@@ -326,6 +438,38 @@ export default function DonorsPage() {
 					</div>
 				)}
 			</section>
+			{suspendingDonor && (
+				<Modal
+					title={`Suspend ${suspendingDonor.firstName} ${suspendingDonor.lastName}?`}
+					description="The donor is signed out everywhere and can no longer sign in. Their scheduled donations are cancelled. Only a hospital administrator can lift the suspension."
+					onClose={() => setSuspendingDonor(null)}
+					closeDisabled={busy === suspendingDonor.id}
+				>
+					{suspendError && (
+						<div className="mt-4">
+							<ErrorState message={suspendError} />
+						</div>
+					)}
+					<div className="mt-5 flex justify-end gap-2">
+						<button
+							type="button"
+							disabled={busy === suspendingDonor.id}
+							onClick={() => setSuspendingDonor(null)}
+							className="min-h-10 rounded-xl border border-slate-300 px-4 text-xs font-bold text-slate-700 disabled:opacity-60"
+						>
+							Cancel
+						</button>
+						<button
+							type="button"
+							disabled={busy === suspendingDonor.id}
+							onClick={confirmSuspend}
+							className="min-h-10 rounded-xl bg-red-600 px-4 text-xs font-bold text-white disabled:opacity-60"
+						>
+							{busy === suspendingDonor.id ? 'Suspending...' : 'Suspend donor'}
+						</button>
+					</div>
+				</Modal>
+			)}
 			{verifyingDonor && (
 				<Modal
 					title={`Verify ${verifyingDonor.firstName} ${verifyingDonor.lastName}`}

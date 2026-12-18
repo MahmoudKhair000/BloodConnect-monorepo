@@ -4,7 +4,14 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { ArrowRight, ShieldCheck } from 'lucide-react';
-import { loginDonor, loginStaff, registerDonor } from '@/lib/auth/api';
+import {
+	loginDonor,
+	loginStaff,
+	reactivateOwnDonorAccount,
+	registerDonor,
+	type AuthResponse,
+} from '@/lib/auth/api';
+import { ApiError } from '@/lib/apiConfig';
 import { useAuth, type AuthUser } from '@/components/shared/AuthProvider';
 import type { BloodGroup, StaffRole } from '@/lib/bloodconnect';
 import { ErrorState } from '@/components/shared/ApiState';
@@ -31,13 +38,71 @@ export function AuthForm({ portal, mode }: Props) {
 	const [error, setError] = useState('');
 	const [success, setSuccess] = useState('');
 	const [busy, setBusy] = useState(false);
+	// Set when a donor signs in to a deactivated account, to offer reactivation.
+	const [inactiveCredentials, setInactiveCredentials] = useState<{
+		email: string;
+		password: string;
+	} | null>(null);
 	const isDonor = portal === 'donor';
 	const isRegister = mode === 'register';
+
+	function finishSignIn(response: AuthResponse, email: string) {
+		// The session token is set as an httpOnly cookie by the /backend-api
+		// proxy; only the user details come back here.
+		const userData = response.user;
+		if (!userData) {
+			throw new Error('The server did not return a user session.');
+		}
+
+		const sessionUser: AuthUser = {
+			id: String(userData.id ?? ''),
+			email: String(userData.email ?? email),
+			type: isDonor ? 'donor' : 'staffMember',
+			firstName: String(userData.firstName ?? ''),
+			lastName: String(userData.lastName ?? ''),
+			...(isDonor
+				? {
+						bloodGroup:
+							(userData.bloodGroup as BloodGroup | null | undefined) ?? null,
+					}
+				: {
+						hospitalId: String(userData.hospitalId ?? ''),
+						role: userData.role as StaffRole,
+					}),
+		};
+
+		if (!sessionUser.id) {
+			throw new Error('The server returned a user without an account ID.');
+		}
+
+		login(sessionUser);
+		router.replace(isDonor ? '/donor' : '/hospital/dashboard');
+	}
+
+	async function reactivate() {
+		if (!inactiveCredentials) return;
+		setError('');
+		setBusy(true);
+		try {
+			const response = await reactivateOwnDonorAccount(inactiveCredentials);
+			setInactiveCredentials(null);
+			finishSignIn(response, inactiveCredentials.email);
+		} catch (caught) {
+			setError(
+				caught instanceof Error
+					? caught.message
+					: 'Could not reactivate the account.',
+			);
+		} finally {
+			setBusy(false);
+		}
+	}
 
 	async function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		setError('');
 		setSuccess('');
+		setInactiveCredentials(null);
 		setBusy(true);
 		const formData = new FormData(event.currentTarget);
 		const firstName = String(formData.get('firstName') ?? '');
@@ -62,36 +127,15 @@ export function AuthForm({ portal, mode }: Props) {
 			const response = isDonor
 				? await loginDonor({ email, password })
 				: await loginStaff({ email, password });
-			const userData = response.user;
-			const token = response.token;
-			if (!userData || typeof token !== 'string') {
-				throw new Error('The server did not return a user session.');
-			}
-
-			const sessionUser: AuthUser = {
-				id: String(userData.id ?? ''),
-				email: String(userData.email ?? email),
-				type: isDonor ? 'donor' : 'staffMember',
-				firstName: String(userData.firstName ?? ''),
-				lastName: String(userData.lastName ?? ''),
-				...(isDonor
-					? {
-							bloodGroup:
-								(userData.bloodGroup as BloodGroup | null | undefined) ?? null,
-						}
-					: {
-							hospitalId: String(userData.hospitalId ?? ''),
-							role: userData.role as StaffRole,
-						}),
-			};
-
-			if (!sessionUser.id) {
-				throw new Error('The server returned a user without an account ID.');
-			}
-
-			login(token, sessionUser);
-			router.replace(isDonor ? '/donor' : '/hospital/dashboard');
+			finishSignIn(response, email);
 		} catch (caught) {
+			if (
+				isDonor
+				&& caught instanceof ApiError
+				&& caught.code === 'ACCOUNT_INACTIVE'
+			) {
+				setInactiveCredentials({ email, password });
+			}
 			setError(
 				caught instanceof Error ? caught.message : 'The request failed.',
 			);
@@ -119,6 +163,22 @@ export function AuthForm({ portal, mode }: Props) {
 			{error && (
 				<div className="mb-5">
 					<ErrorState message={error} />
+				</div>
+			)}
+			{inactiveCredentials && (
+				<div className="mb-5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+					<p>
+						You deactivated this account. Reactivate it to sign in again.
+						Donations cancelled when you deactivated are not restored.
+					</p>
+					<button
+						type="button"
+						disabled={busy}
+						onClick={reactivate}
+						className="mt-3 min-h-11 rounded-xl bg-[#a61b35] px-4 text-xs font-bold text-white disabled:cursor-wait disabled:opacity-60"
+					>
+						{busy ? 'Reactivating...' : 'Reactivate my account'}
+					</button>
 				</div>
 			)}
 			{success && (

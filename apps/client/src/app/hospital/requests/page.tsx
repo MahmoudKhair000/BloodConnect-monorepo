@@ -21,6 +21,7 @@ import {
 } from '@/lib/requests/api';
 import {
 	formatBloodGroup,
+	formatDonationWaitLabel,
 	formatEnumLabel,
 	isBloodGroupCompatible,
 	type BloodComponent,
@@ -952,9 +953,11 @@ export default function RequestsPage() {
 														<option
 															key={donor.id}
 															value={donor.id}
+															disabled={formatDonationWaitLabel(donor) !== null}
 														>
 															{donor.firstName} {donor.lastName} ·{' '}
-															{donor.contactPhone}
+															{formatDonationWaitLabel(donor)
+																?? donor.contactPhone}
 														</option>
 													))}
 												</select>

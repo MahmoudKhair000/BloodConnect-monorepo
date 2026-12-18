@@ -6,6 +6,7 @@ import type {
 	DonationStatus as DonationStatusType,
 } from '../generated/prisma/enums.js';
 import { prismaClient as prisma } from '../lib/prisma.js';
+import { sendServerError } from '../utils/http-errors.js';
 import type { AuthLocals, JwtPayload } from '../middlewares/auth.middleware.js';
 import { isBloodGroupCompatible } from '../utils/blood-compatibility.js';
 import {
@@ -55,6 +56,8 @@ const getDonationStatusTimestamp = (
 			return { rejectedAt: changedAt };
 		case 'EXPIRED':
 			return { expiredAt: changedAt };
+		case 'CANCELLED':
+			return { cancelledAt: changedAt };
 	}
 };
 
@@ -122,9 +125,7 @@ export const getAllDonations = async (
 			data: donations,
 		});
 	} catch (err) {
-		const message =
-			err instanceof Error ? err.message : 'Could not retrieve donations';
-		res.status(500).json({ ok: false, message });
+		sendServerError(res, err, 'Could not retrieve donations');
 	}
 };
 
@@ -157,9 +158,7 @@ export const getDonationById = async (
 			data: donation,
 		});
 	} catch (err) {
-		const message =
-			err instanceof Error ? err.message : 'Could not retrieve donation';
-		res.status(500).json({ ok: false, message });
+		sendServerError(res, err, 'Could not retrieve donation');
 	}
 };
 
@@ -321,9 +320,7 @@ export const createDonation = async (
 			data: donation,
 		});
 	} catch (err) {
-		const message =
-			err instanceof Error ? err.message : 'Could not record donation';
-		res.status(500).json({ ok: false, message });
+		sendServerError(res, err, 'Could not record donation');
 	}
 };
 
@@ -527,9 +524,7 @@ export const editDonation = async (
 			data: updatedDonation,
 		});
 	} catch (err) {
-		const message =
-			err instanceof Error ? err.message : 'Could not update donation';
-		res.status(500).json({ ok: false, message });
+		sendServerError(res, err, 'Could not update donation');
 	}
 };
 
@@ -699,9 +694,11 @@ export const updateDonationStatus = async (
 			data: updatedDonation,
 		});
 	} catch (err) {
-		const message =
-			err instanceof Error ? err.message : 'Could not update donation status';
-		const statusCode = err instanceof DonationConflictError ? 409 : 500;
-		res.status(statusCode).json({ ok: false, message });
+		// Conflict messages are written for users; anything else stays server-side.
+		if (err instanceof DonationConflictError) {
+			res.status(409).json({ ok: false, message: err.message });
+			return;
+		}
+		sendServerError(res, err, 'Could not update donation status');
 	}
 };

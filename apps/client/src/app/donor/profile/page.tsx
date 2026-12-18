@@ -1,19 +1,30 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { getDonor, updateDonor } from '@/lib/donors/api';
+import { useRouter } from 'next/navigation';
+import {
+	deactivateOwnDonorAccount,
+	getDonor,
+	updateDonor,
+} from '@/lib/donors/api';
+import { Modal } from '@/components/ui/Modal';
 import type { BloodGroup, Donor } from '@/lib/bloodconnect';
 import { useAuth } from '@/components/shared/AuthProvider';
 import { ErrorState, LoadingState } from '@/components/shared/ApiState';
 import { formatBloodGroup, formatEnumLabel } from '@/lib/bloodconnect';
 
 export default function ProfilePage() {
-	const { user } = useAuth();
+	const { user, logout } = useAuth();
+	const router = useRouter();
+	const [confirmingDeactivation, setConfirmingDeactivation] = useState(false);
+	const [deactivating, setDeactivating] = useState(false);
+	const [deactivationError, setDeactivationError] = useState('');
 	const [donor, setDonor] = useState<Donor | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState('');
 	const [busy, setBusy] = useState(false);
 	const [saved, setSaved] = useState(false);
+	const bloodGroupLocked = donor?.verificationStatus === 'VERIFIED';
 
 	useEffect(() => {
 		if (!user?.id) return;
@@ -41,7 +52,10 @@ export default function ProfilePage() {
 				firstName: String(form.get('firstName') ?? ''),
 				lastName: String(form.get('lastName') ?? ''),
 				contactPhone: String(form.get('contactPhone') ?? ''),
-				bloodGroup: String(form.get('bloodGroup') ?? '') || null,
+				// A verified blood group is locked; only staff can change it.
+				...(bloodGroupLocked
+					? {}
+					: { bloodGroup: String(form.get('bloodGroup') ?? '') || null }),
 			});
 			setDonor(updated);
 			setSaved(true);
@@ -53,6 +67,25 @@ export default function ProfilePage() {
 			);
 		} finally {
 			setBusy(false);
+		}
+	}
+
+	async function deactivate() {
+		if (!user?.id) return;
+		setDeactivating(true);
+		setDeactivationError('');
+		try {
+			await deactivateOwnDonorAccount(user.id);
+			// The account can no longer use the API: end the session.
+			await logout();
+			router.replace('/donor/login');
+		} catch (caught) {
+			setDeactivationError(
+				caught instanceof Error
+					? caught.message
+					: 'Could not deactivate your account.',
+			);
+			setDeactivating(false);
 		}
 	}
 
@@ -120,7 +153,11 @@ export default function ProfilePage() {
 							<select
 								name="bloodGroup"
 								defaultValue={donor.bloodGroup ?? ''}
-								className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
+								disabled={bloodGroupLocked}
+								aria-describedby={
+									bloodGroupLocked ? 'blood-group-locked-hint' : undefined
+								}
+								className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-500"
 							>
 								<option value="">Unknown</option>
 								{[
@@ -141,6 +178,14 @@ export default function ProfilePage() {
 									</option>
 								))}
 							</select>
+							{bloodGroupLocked && (
+								<span
+									id="blood-group-locked-hint"
+									className="mt-1.5 block text-[11px] font-medium text-slate-500"
+								>
+									Verified by hospital staff. Contact the hospital to change it.
+								</span>
+							)}
 						</label>
 						<div>
 							<div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -164,6 +209,58 @@ export default function ProfilePage() {
 						{busy ? 'Saving...' : 'Save profile'}
 					</button>
 				</form>
+			)}
+			{donor && (
+				<section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+					<h3 className="text-sm font-bold">Deactivate account</h3>
+					<p className="mt-1 text-xs leading-5 text-slate-500">
+						Pause your donor account. Hospitals will stop matching you, and any
+						scheduled donations will be cancelled. You can reactivate it any time
+						by signing in again.
+					</p>
+					<button
+						type="button"
+						onClick={() => {
+							setDeactivationError('');
+							setConfirmingDeactivation(true);
+						}}
+						className="mt-4 min-h-11 rounded-xl border border-red-200 px-4 text-xs font-bold text-red-700 hover:bg-red-50"
+					>
+						Deactivate my account
+					</button>
+				</section>
+			)}
+			{confirmingDeactivation && (
+				<Modal
+					title="Deactivate your account?"
+					description="You will be signed out. Your scheduled donations will be cancelled and are not restored when you reactivate."
+					onClose={() => setConfirmingDeactivation(false)}
+					closeDisabled={deactivating}
+				>
+					{deactivationError && (
+						<div className="mt-4">
+							<ErrorState message={deactivationError} />
+						</div>
+					)}
+					<div className="mt-5 flex justify-end gap-2">
+						<button
+							type="button"
+							disabled={deactivating}
+							onClick={() => setConfirmingDeactivation(false)}
+							className="min-h-10 rounded-xl border border-slate-300 px-4 text-xs font-bold text-slate-700 disabled:opacity-60"
+						>
+							Keep my account
+						</button>
+						<button
+							type="button"
+							disabled={deactivating}
+							onClick={deactivate}
+							className="min-h-10 rounded-xl bg-red-700 px-4 text-xs font-bold text-white disabled:opacity-60"
+						>
+							{deactivating ? 'Deactivating...' : 'Deactivate'}
+						</button>
+					</div>
+				</Modal>
 			)}
 		</div>
 	);

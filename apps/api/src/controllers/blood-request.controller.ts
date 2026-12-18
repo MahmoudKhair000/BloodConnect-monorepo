@@ -12,6 +12,7 @@ import type {
 	BloodRequestStatus as BloodRequestStatusType,
 } from '../generated/prisma/enums.js';
 import { prismaClient as prisma } from '../lib/prisma.js';
+import { sendServerError } from '../utils/http-errors.js';
 import type { AuthLocals } from '../middlewares/auth.middleware.js';
 import {
 	getCompatibleDonorBloodGroups,
@@ -99,13 +100,19 @@ const isSerializationConflict = (err: unknown): err is { code: string } =>
 	&& 'code' in err
 	&& err.code === 'P2034';
 
+/** Patient names are for hospital staff only; donors never receive them. */
+const omitForCaller = (res: Response<unknown, AuthLocals>) => ({
+	patientName: res.locals.session?.type !== 'staffMember',
+});
+
 export const getAllRequests = async (
 	_req: Request,
-	res: Response,
+	res: Response<unknown, AuthLocals>,
 ): Promise<void> => {
 	try {
 		const requests = await prisma.bloodRequest.findMany({
 			orderBy: { createdAt: 'desc' },
+			omit: omitForCaller(res),
 		});
 
 		res.status(200).json({
@@ -114,15 +121,13 @@ export const getAllRequests = async (
 			data: requests,
 		});
 	} catch (err) {
-		const message =
-			err instanceof Error ? err.message : 'Could not retrieve blood requests';
-		res.status(500).json({ ok: false, message });
+		sendServerError(res, err, 'Could not retrieve blood requests');
 	}
 };
 
 export const getRequest = async (
 	req: Request,
-	res: Response,
+	res: Response<unknown, AuthLocals>,
 ): Promise<void> => {
 	const id = getRouteParam(req.params.id);
 	if (!id || !validator.isUUID(id)) {
@@ -136,6 +141,7 @@ export const getRequest = async (
 	try {
 		const request = await prisma.bloodRequest.findUnique({
 			where: { id },
+			omit: omitForCaller(res),
 		});
 		if (!request) {
 			res.status(404).json({ ok: false, message: 'Blood request not found' });
@@ -148,9 +154,7 @@ export const getRequest = async (
 			data: request,
 		});
 	} catch (err) {
-		const message =
-			err instanceof Error ? err.message : 'Could not retrieve blood request';
-		res.status(500).json({ ok: false, message });
+		sendServerError(res, err, 'Could not retrieve blood request');
 	}
 };
 
@@ -238,7 +242,13 @@ export const acceptRequest = async (
 				}
 
 				const existingDonation = await tx.donation.findFirst({
-					where: { donorId: donor.id, requestId: request.id },
+					// A cancelled donation (e.g. after the donor deactivated and came
+					// back) does not block accepting the request again.
+					where: {
+						donorId: donor.id,
+						requestId: request.id,
+						status: { not: DonationStatus.CANCELLED },
+					},
 					select: { id: true },
 				});
 				if (existingDonation) {
@@ -281,9 +291,7 @@ export const acceptRequest = async (
 			});
 			return;
 		}
-		const message =
-			err instanceof Error ? err.message : 'Could not accept blood request';
-		res.status(500).json({ ok: false, message });
+		sendServerError(res, err, 'Could not accept blood request');
 	}
 };
 
@@ -372,9 +380,7 @@ export const createRequest = async (
 			data: request,
 		});
 	} catch (err) {
-		const message =
-			err instanceof Error ? err.message : 'Could not create blood request';
-		res.status(500).json({ ok: false, message });
+		sendServerError(res, err, 'Could not create blood request');
 	}
 };
 
@@ -578,9 +584,7 @@ export const editRequest = async (
 			data: updatedRequest,
 		});
 	} catch (err) {
-		const message =
-			err instanceof Error ? err.message : 'Could not update blood request';
-		res.status(500).json({ ok: false, message });
+		sendServerError(res, err, 'Could not update blood request');
 	}
 };
 
@@ -736,8 +740,6 @@ export const updateRequestStatus = async (
 			});
 			return;
 		}
-		const message =
-			err instanceof Error ? err.message : 'Could not update blood request';
-		res.status(500).json({ ok: false, message });
+		sendServerError(res, err, 'Could not update blood request');
 	}
 };

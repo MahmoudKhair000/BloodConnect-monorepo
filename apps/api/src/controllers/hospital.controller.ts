@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { prismaClient as prisma } from '../lib/prisma.js';
+import { sendServerError } from '../utils/http-errors.js';
 
 const bloodGroups = [
 	'A_POSITIVE',
@@ -86,9 +87,7 @@ export const getAllHospitals = async (
 			data: hospitals,
 		});
 	} catch (err) {
-		const errMsg =
-			err instanceof Error ? err.message : 'Something went wrong in server!!';
-		res.status(500).json({ ok: false, message: errMsg });
+		sendServerError(res, err, 'Something went wrong in server!!');
 	}
 };
 
@@ -127,9 +126,7 @@ export const getHospitalById = async (
 			data: hospital,
 		});
 	} catch (err) {
-		const errMsg =
-			err instanceof Error ? err.message : 'Something went wrong in server!!';
-		res.status(500).json({ ok: false, message: errMsg });
+		sendServerError(res, err, 'Something went wrong in server!!');
 	}
 };
 
@@ -145,7 +142,7 @@ export const createHospital = async (
 	};
 	// NON-SERVER LOGIC, BEFORE ANY DB OPERATIONS
 	if (!name || !city || !contactPhone) {
-		res.status(402).json({
+		res.status(400).json({
 			ok: false,
 			message: 'Make sure you entered the name, city, and contact phone',
 		});
@@ -190,9 +187,7 @@ export const createHospital = async (
 			data: newHospital,
 		});
 	} catch (err) {
-		const errMsg =
-			err instanceof Error ? err.message : 'Something went wrong in server!!';
-		res.status(500).json({ ok: false, message: errMsg });
+		sendServerError(res, err, 'Something went wrong in server!!');
 	}
 };
 
@@ -222,9 +217,7 @@ export const getHospitalInventory = async (
 			data: inventory,
 		});
 	} catch (err) {
-		const errMsg =
-			err instanceof Error ? err.message : 'Something went wrong in server';
-		res.status(500).json({ ok: false, message: errMsg });
+		sendServerError(res, err, 'Something went wrong in server');
 	}
 };
 
@@ -289,52 +282,49 @@ export const adjustHospitalInventory = async (
 			return;
 		}
 		/////////
-		let availableUnits = stock.availableUnits;
-		let reservedUnits = stock.reservedUnits;
-		/////////
-		switch (operation) {
-			case 'ADD':
-				availableUnits += units;
-				break;
-			case 'REMOVE':
-				if (units > availableUnits) {
-					res.status(409).json({
-						ok: false,
-						message: 'Insufficient available units',
-					});
-					return;
-				}
-				availableUnits -= units;
-				break;
-			case 'RESERVE':
-				if (units > availableUnits) {
-					res.status(409).json({
-						ok: false,
-						message: 'Insufficient available units',
-					});
-					return;
-				}
-				availableUnits -= units;
-				reservedUnits += units;
-				break;
-			case 'RELEASE':
-				if (units > reservedUnits) {
-					res.status(409).json({
-						ok: false,
-						message: 'Insufficient reserved units',
-					});
-					return;
-				}
-				reservedUnits -= units;
-				availableUnits += units;
-				break;
-			default:
-				break;
+		// Each operation is one conditional UPDATE, so the check ("enough
+		// units?") and the write happen atomically in the database. Two admins
+		// adjusting the same row at once can no longer overwrite each other.
+		const changes = {
+			ADD: {
+				where: {},
+				data: { availableUnits: { increment: units } },
+			},
+			REMOVE: {
+				where: { availableUnits: { gte: units } },
+				data: { availableUnits: { decrement: units } },
+			},
+			RESERVE: {
+				where: { availableUnits: { gte: units } },
+				data: {
+					availableUnits: { decrement: units },
+					reservedUnits: { increment: units },
+				},
+			},
+			RELEASE: {
+				where: { reservedUnits: { gte: units } },
+				data: {
+					availableUnits: { increment: units },
+					reservedUnits: { decrement: units },
+				},
+			},
+		}[operation];
+		const result = await prisma.inventoryStock.updateMany({
+			where: { id: stock.id, ...changes.where },
+			data: changes.data,
+		});
+		if (result.count !== 1) {
+			res.status(409).json({
+				ok: false,
+				message:
+					operation === 'RELEASE'
+						? 'Insufficient reserved units'
+						: 'Insufficient available units',
+			});
+			return;
 		}
-		/////////
-		const updated = await prisma.inventoryStock.update({
+		const updated = await prisma.inventoryStock.findUniqueOrThrow({
 			where: { id: stock.id },
-			data: { availableUnits, reservedUnits },
 		});
 		/////////
 		res.status(200).json({
@@ -344,12 +334,7 @@ export const adjustHospitalInventory = async (
 		});
 		/////////
 	} catch (err) {
-		const errMsg =
-			err instanceof Error //
-				? err.message
-				: 'Something went wrong in server';
-		/////////
-		res.status(500).json({ ok: false, message: errMsg });
+		sendServerError(res, err, 'Something went wrong in server');
 	}
 };
 
@@ -415,8 +400,6 @@ export const editHospital = async (
 			message: 'Hospital Updated successfully!',
 		});
 	} catch (err) {
-		const errMsg =
-			err instanceof Error ? err.message : 'Something went wrong in server!!';
-		res.status(500).json({ ok: false, message: errMsg });
+		sendServerError(res, err, 'Something went wrong in server!!');
 	}
 };

@@ -365,3 +365,100 @@ export const selfOrStaff = async (
 	}
 	next();
 };
+
+/* ---------------------------------------------------------------------- */
+/* Hospital scoping: staff (admins included) may only act on their own    */
+/* hospital. These guards must run after `auth` (and usually `admin`).    */
+/* ---------------------------------------------------------------------- */
+
+const routeParam = (req: Request, name: string): string | undefined => {
+	const value = req.params[name] as string | string[] | undefined;
+	return Array.isArray(value) ? value[0] : value;
+};
+
+/**
+ * Builds a guard that compares the caller's hospital with the hospital the
+ * request targets. `resolveTarget` returns that hospital id, or `null` when the
+ * target record does not exist (-> 404).
+ */
+const requireSameHospital =
+	(
+		resolveTarget: (req: Request) => Promise<string | null> | string | null,
+		notFoundMessage = 'Not found',
+	) =>
+	async (
+		req: Request,
+		res: Response<unknown, AuthLocals>,
+		next: NextFunction,
+	): Promise<void> => {
+		const session = (res.locals as Partial<AuthLocals>).session;
+		if (!session?.id || session.type !== 'staffMember') {
+			res.status(403).json({
+				ok: false,
+				message: 'Only hospital staff can access this resource',
+			});
+			return;
+		}
+		try {
+			const [caller, targetHospitalId] = await Promise.all([
+				prismaClient.staffMember.findUnique({
+					where: { id: session.id },
+					select: { hospitalId: true },
+				}),
+				resolveTarget(req),
+			]);
+			if (!caller) {
+				res.status(401).json({ ok: false, message: 'Unauthorized' });
+				return;
+			}
+			if (targetHospitalId === null) {
+				res.status(404).json({ ok: false, message: notFoundMessage });
+				return;
+			}
+			if (targetHospitalId !== caller.hospitalId) {
+				res.status(403).json({
+					ok: false,
+					message: 'You can only manage your own hospital',
+				});
+				return;
+			}
+			next();
+		} catch (err) {
+			console.error('[auth] could not check hospital scope', err);
+			res.status(500).json({
+				ok: false,
+				message: 'Could not check access, please try again',
+			});
+		}
+	};
+
+/** The hospital id in a route param (`:id` for /hospitals, `:hid` for /staff/hospital). */
+export const ownHospital = (param = 'id') =>
+	requireSameHospital((req) => routeParam(req, param) ?? null);
+
+/** The staff member in `:id` must work at the caller's hospital. */
+export const sameHospitalStaff = requireSameHospital(async (req) => {
+	const id = routeParam(req, 'id');
+	if (!id) return null;
+	const target = await prismaClient.staffMember
+		.findUnique({ where: { id }, select: { hospitalId: true } })
+		// A malformed (non-UUID) id makes Postgres reject the query: treat as not found.
+		.catch(() => null);
+	return target?.hospitalId ?? null;
+}, 'Staff member was not found');
+
+/** Blocks admins from changing their own role or account status (avoids lock-outs). */
+export const notSelf = (
+	req: Request,
+	res: Response<unknown, AuthLocals>,
+	next: NextFunction,
+): void => {
+	if (routeParam(req, 'id') === (res.locals as Partial<AuthLocals>).session?.id) {
+		res.status(403).json({
+			ok: false,
+			message: 'You cannot change your own role or account status',
+		});
+		return;
+	}
+	next();
+};

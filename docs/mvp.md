@@ -34,6 +34,9 @@ usable stock they already hold.
 
 Every account also has an **account status** (`ACTIVE`, `INACTIVE` or
 `SUSPENDED`). Only `ACTIVE` accounts can use authenticated endpoints.
+A donor can deactivate their own account (`INACTIVE`) and reactivate it by
+signing in again. Only an admin can suspend a donor, and only an admin can
+lift a suspension. Both cancel the donor's scheduled donations.
 
 ## 3. MVP scope
 
@@ -70,7 +73,8 @@ Every account also has an **account status** (`ACTIVE`, `INACTIVE` or
 ```
  Browser ──► Next.js client (port 3000)
                │  same-origin fetch to /backend-api/*
-               ▼  (Next.js rewrite proxy, set by BLOODCONNECT_API_URL)
+               ▼  (Next.js route handler proxy, set by BLOODCONNECT_API_URL;
+               │   adds the JWT from the httpOnly session cookie)
              Express 5 API (port 4000)  ── Swagger UI at /docs, spec at /openapi.json
                │  Prisma 7 + @prisma/adapter-pg
                ▼
@@ -78,7 +82,7 @@ Every account also has an **account status** (`ACTIVE`, `INACTIVE` or
 ```
 
 - **One pnpm workspace** with a single lockfile. Root scripts run both apps (`pnpm dev`, `pnpm build`, `pnpm docker:up`).
-- **Auth:** stateless JWT bearer tokens. Donor tokens last 1 h and staff tokens 3 h. The client keeps the token and a user snapshot in `localStorage`.
+- **Auth:** stateless JWT bearer tokens. Donor tokens last 1 h and staff tokens 3 h. The token lives in an httpOnly `bc_session` cookie that the `/backend-api` route handler sets at sign-in and turns into an `Authorization` header on each call; browser code never sees it. The client keeps only a display snapshot of the user in `localStorage` and refreshes it from `GET /me` on load.
 - **No CORS is needed:** the browser only talks to the Next.js origin, and the client proxies API calls server-side.
 - **Docker Compose:** `postgres` (health-checked) → `api` (runs migrations, health check on `/openapi.json`) → `client`.
 
@@ -123,7 +127,8 @@ Staff marks the request FULFILLED  → compatible stock decremented by request.u
 | **Eligibility interval:** a donor cannot accept a request, or be booked by staff, within **56 days** of `lastDonated` | API `utils/donor-eligibility.ts`, used by `acceptRequest` and `createDonation` |
 | A donor can have only one donation per request | API `acceptRequest` |
 | Request transitions: `PENDING → FULFILLED`, `PENDING → CANCELLED` only. Only `PENDING` requests can be edited. | API blood-request controller |
-| Donation transitions: `SCHEDULED → COLLECTED / REJECTED`; `COLLECTED → VERIFIED / REJECTED / EXPIRED` | API donation controller |
+| Donation transitions: `SCHEDULED → COLLECTED / REJECTED`; `COLLECTED → VERIFIED / REJECTED / EXPIRED`; `SCHEDULED → CANCELLED` automatically when the donor is suspended or deactivates | API donation and donor controllers |
+| Donors are never hard-deleted: `DELETE /donors/:id` suspends. Deactivation is the donor's own reversible pause. | API donor controller |
 | Only a `MEDICAL_VERIFIER` or `HOSPITAL_ADMIN` can verify, reject or expire a donation | API donation controller |
 | Verifying a donation needs a future `expiresAt`. Expiring one needs `expiresAt` in the past. | API donation controller |
 | Staff can only act on requests and donations of **their own hospital** | API controllers (scoped by `staff.hospitalId`) |
@@ -171,14 +176,14 @@ Run against seeded data (`pnpm db:seed`, password = `SEED_PASSWORD` or `Password
 
 | # | Issue | Impact | Location |
 | --- | --- | --- | --- |
-| 1 | `POST /donors/edit/:id` passes `req.body` straight to `prisma.donor.update` | **Mass assignment:** a donor can set their own `verificationStatus`, `bloodGroup`, `status` or `passwordHash` and skip verification. The donor profile page already sends `bloodGroup`, so a verified donor can change their confirmed group from the UI. | `donor.controller.ts` `editDonor`, `apps/client/src/app/donor/profile/page.tsx` |
-| 2 | `GET /donors` and `GET /donors/:id` only require *some* valid token, so any donor can read every donor's name, email, phone and blood group | Personal data exposure | `donor.routes.ts` |
-| 3 | `DELETE /donors/:id` has no `auth` middleware and calls `editDonor` instead of a delete handler | The endpoint is broken (500) and its intent is unclear | `apps/api/src/routes/donor.routes.ts` |
-| 4 | `GET /staff` is public and lists every staff member across hospitals (without roles or password hashes) | Exposes names and emails | `staff.routes.ts` |
+| 1 | ✅ **Fixed 2026-12-17.** Donor edit used to save any field sent. It now accepts only name, phone and blood group, and the blood group is locked once verified (API and profile UI) | — | `donor.controller.ts`, `donor/profile/page.tsx` |
+| 2 | ✅ **Fixed 2026-12-16.** Donor list is staff-only; a donor can only read their own record | — | `donor.routes.ts` |
+| 3 | ✅ **Fixed 2026-12-17.** `DELETE /donors/:id` now requires an admin and suspends the donor instead of deleting them | — | `donor.controller.ts` `suspendDonor` |
+| 4 | ✅ **Fixed 2026-12-19.** Admin actions (staff, hospital profile, inventory) and `GET /staff` are scoped to the admin's own hospital; staff edit no longer saves arbitrary fields or returns password hashes | — | `auth.middleware.ts`, `staff.controller.ts` |
 | 5 | ✅ **Fixed 2026-12-16.** The `auth` middleware returned `402` for a missing user, built a broken message, and re-threw after responding | — | `auth.middleware.ts` |
 | 6 | ✅ **Fixed 2026-12-16.** The 56-day rule now also applies when staff record a donation | — | `utils/donor-eligibility.ts` |
 | 7 | Verified stock never expires or leaves inventory except through fulfilment or manual removal | Expired blood can be counted as available | inventory design |
-| 8 | Tokens are kept in `localStorage`, with no refresh or revocation | XSS can steal a token; a suspended user's token stays valid until it expires (the API does re-check status on each call) | client `apiConfig.ts` |
+| 8 | ✅ **Fixed 2026-12-19.** Tokens used to be kept in `localStorage`. They now live in an httpOnly cookie set by the Next.js proxy, and a `401` signs the user out. Still no refresh or revocation (the API re-checks account status on each call) | — | `app/backend-api/[...path]/route.ts` |
 | 9 | There are no automated tests (unit, integration or end-to-end) | Regressions in the transition and inventory logic go unnoticed | both apps |
 | 10 | The `services/*.ts` files are empty; all logic lives in the controllers | Harder to test and reuse | `apps/api/src/services` |
 | 11 | Docs have drifted: the client README links to `../BloodConnect-api/README.md`, and the API README describes "candidate donors" on requests (that table was dropped) | Onboarding confusion | READMEs |

@@ -26,6 +26,7 @@ const openApiDocument = {
 	},
 	servers: [{ url: '/', description: 'Current server' }],
 	tags: [
+		{ name: 'Session' },
 		{ name: 'Staff' },
 		{ name: 'Donors' },
 		{ name: 'Hospitals' },
@@ -114,7 +115,6 @@ const openApiDocument = {
 					'lastName',
 					'email',
 					'password',
-					'hospitalId',
 					'role',
 				],
 				properties: {
@@ -221,6 +221,15 @@ const openApiDocument = {
 		},
 	},
 	paths: {
+		'/me': {
+			get: {
+				tags: ['Session'],
+				summary: 'The signed-in account (donor or staff member), fresh from the database',
+				description: 'Returns `{ type: "donor" | "staffMember", ...account }` without the password hash. The web client calls it on load to confirm the session and refresh its saved user.',
+				security: secured,
+				responses: { '200': response('Signed-in account'), '401': response('Missing, invalid or expired token, or the account no longer exists'), '403': response('Account deactivated or suspended') },
+			},
+		},
 		'/staff': {
 			get: {
 				tags: ['Staff'],
@@ -249,13 +258,13 @@ const openApiDocument = {
 			post: {
 				tags: ['Staff'],
 				summary: 'Create a staff account',
-				description: 'Requires an authenticated hospital administrator. HOSPITAL_ADMIN cannot be assigned through this endpoint.',
+				description: 'Requires an authenticated hospital administrator. The new member always joins the admin\'s own hospital: hospitalId is optional and, if sent, must be that hospital. HOSPITAL_ADMIN cannot be assigned through this endpoint.',
 				security: secured,
 				requestBody: {
 					required: true,
 					content: { 'application/json': { schema: { $ref: '#/components/schemas/StaffCreate' } } },
 				},
-				responses: { '200': response('Staff member created'), '401': response('Unauthorized'), '403': response('Forbidden') },
+				responses: { '200': response('Staff member created'), '400': response('Invalid input'), '401': response('Unauthorized'), '403': response('Forbidden, or another hospital'), '409': response('Email already in use') },
 			},
 		},
 		'/staff/login': {
@@ -266,17 +275,18 @@ const openApiDocument = {
 					required: true,
 					content: { 'application/json': { schema: { $ref: '#/components/schemas/LoginRequest' } } },
 				},
-				responses: { '200': response('JWT token and staff profile'), '401': response('Invalid credentials') },
+				responses: { '200': response('JWT token and staff profile'), '400': response('Email and password required'), '401': response('Wrong email or password (same answer for an unknown email)'), '403': response('Account deactivated (code ACCOUNT_INACTIVE) or suspended (code ACCOUNT_SUSPENDED)'), '429': response('Too many failed sign-in attempts (10 per 15 minutes per IP + email)') },
 			},
 		},
 		'/staff/edit/{id}': {
 			post: {
 				tags: ['Staff'],
-				summary: 'Edit a staff account',
-				description: 'Currently registered without authentication middleware.',
+				summary: 'Edit a staff account (same hospital)',
+				description: 'Hospital admin only, for staff of the admin\'s own hospital. Only firstName, lastName and email are accepted; role, status, hospital and password changes are never written here.',
+				security: secured,
 				parameters: [idParameter],
-				requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } },
-				responses: { '200': response('Staff account updated'), '404': response('Staff member not found') },
+				requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { firstName: { type: 'string' }, lastName: { type: 'string' }, email: { type: 'string', format: 'email' } } } } } },
+				responses: { '200': response('Staff account updated'), '400': response('Invalid input'), '403': response('Not an admin, or another hospital'), '404': response('Staff member not found'), '409': response('Email already in use') },
 			},
 		},
 		'/staff/status/{action}/{id}': {
@@ -323,10 +333,11 @@ const openApiDocument = {
 			},
 			delete: {
 				tags: ['Donors'],
-				summary: 'Invoke the donor edit handler with DELETE',
-				description: 'This currently invokes the edit controller rather than deleting the donor. Requires a hospital admin token.',
+				summary: 'Suspend a donor (soft delete)',
+				description: 'Sets the donor account status to SUSPENDED and cancels their SCHEDULED donations; the donor and their donation history are kept. A suspended donor can no longer sign in or call authenticated endpoints. Requires a hospital admin token.',
+				security: secured,
 				parameters: [idParameter],
-				responses: { '200': response('Donor updated'), '401': response('Unauthorized') },
+				responses: { '200': response('Donor suspended'), '400': response('Invalid donor id'), '401': response('Unauthorized'), '403': response('Forbidden'), '404': response('Donor not found'), '409': response('Donor already suspended') },
 			},
 		},
 		'/donors/new': {
@@ -348,17 +359,50 @@ const openApiDocument = {
 					required: true,
 					content: { 'application/json': { schema: { $ref: '#/components/schemas/LoginRequest' } } },
 				},
-				responses: { '200': response('JWT token and donor profile'), '401': response('Invalid credentials') },
+				responses: { '429': response('Too many failed sign-in attempts (10 per 15 minutes per IP + email)'), '200': response('JWT token and donor profile'), '401': response('Wrong email or password (same answer for an unknown email)'), '403': response('Account deactivated (code ACCOUNT_INACTIVE) or suspended (code ACCOUNT_SUSPENDED)') },
+			},
+		},
+		'/donors/reactivate': {
+			post: {
+				tags: ['Donors'],
+				summary: 'Reactivate your own deactivated donor account',
+				description: 'For a donor who deactivated their account. Checks the credentials and, if the account is INACTIVE, sets it to ACTIVE and signs the donor in (same response as login). A SUSPENDED account can only be reactivated by a hospital administrator.',
+				requestBody: {
+					required: true,
+					content: { 'application/json': { schema: { $ref: '#/components/schemas/LoginRequest' } } },
+				},
+				responses: { '200': response('Account reactivated; JWT token and donor profile'), '400': response('Email and password required'), '401': response('Wrong email or password'), '403': response('Account suspended'), '409': response('Account already active') },
+			},
+		},
+		'/donors/{id}/deactivate': {
+			patch: {
+				tags: ['Donors'],
+				summary: 'Deactivate your own donor account',
+				description: 'The signed-in donor sets their account to INACTIVE. Their SCHEDULED donations are cancelled. They can turn it back on with POST /donors/reactivate.',
+				security: secured,
+				parameters: [idParameter],
+				responses: { '200': response('Account deactivated; includes the number of cancelled donations'), '400': response('Invalid donor id'), '401': response('Unauthorized'), '403': response('Not your account') },
+			},
+		},
+		'/donors/{id}/reactivate': {
+			patch: {
+				tags: ['Donors'],
+				summary: 'Reactivate a donor (staff)',
+				description: 'Any staff member can reactivate an INACTIVE donor. Lifting a suspension (SUSPENDED) requires a hospital administrator. Cancelled donations are not restored.',
+				security: secured,
+				parameters: [idParameter],
+				responses: { '200': response('Donor reactivated'), '400': response('Invalid donor id'), '401': response('Unauthorized'), '403': response('Not staff, or a non-admin trying to lift a suspension'), '404': response('Donor not found'), '409': response('Donor already active') },
 			},
 		},
 		'/donors/edit/{id}': {
 			post: {
 				tags: ['Donors'],
-				summary: 'Edit a donor profile',
-				description: 'Currently registered with owner middleware but without the authentication middleware required to establish a session.',
+				summary: 'Edit your own donor profile',
+				description: 'Only firstName, lastName, contactPhone and bloodGroup are accepted; other fields are ignored. Once the donor is VERIFIED the blood group is locked and can only be changed by staff through the verification-status endpoint.',
+				security: secured,
 				parameters: [idParameter],
-				requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } },
-				responses: { '200': response('Donor updated'), '401': response('Unauthorized'), '403': response('Forbidden') },
+				requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { firstName: { type: 'string' }, lastName: { type: 'string' }, contactPhone: { type: 'string' }, bloodGroup: { type: 'string', nullable: true, enum: ['A_POSITIVE', 'A_NEGATIVE', 'B_POSITIVE', 'B_NEGATIVE', 'AB_POSITIVE', 'AB_NEGATIVE', 'O_POSITIVE', 'O_NEGATIVE'] } } } } } },
+				responses: { '200': response('Donor updated'), '400': response('Invalid input'), '401': response('Unauthorized'), '403': response('Forbidden'), '404': response('Donor not found'), '409': response('Blood group is locked after verification') },
 			},
 		},
 		'/hospitals': {
@@ -425,6 +469,7 @@ const openApiDocument = {
 			get: {
 				tags: ['Blood requests'],
 				summary: 'List blood requests',
+				description: 'patientName is omitted when the caller is a donor.',
 				security: secured,
 				responses: { '200': response('Blood requests') },
 			},
@@ -460,6 +505,7 @@ const openApiDocument = {
 			get: {
 				tags: ['Blood requests'],
 				summary: 'Get a blood request',
+				description: 'patientName is omitted when the caller is a donor.',
 				security: secured,
 				parameters: [idParameter],
 				responses: { '200': response('Blood request'), '400': response('Invalid request id'), '404': response('Request not found') },
