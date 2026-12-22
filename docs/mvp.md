@@ -115,7 +115,7 @@ Staff marks the request FULFILLED  → compatible stock decremented by request.u
 
 ### 5.3 Inventory
 
-- Every hospital has an inventory row for each of the **8 blood groups × 4 components** (32 rows), created with the hospital.
+- Every hospital has an inventory row for each of the **8 blood groups × 4 components** (32 rows), created with the hospital by the seed (BloodConnect runs for a single hospital; there is no API route to create one).
 - An admin can `ADD`, `REMOVE`, `RESERVE` or `RELEASE` units manually.
 - A verified donation adds units. A fulfilled request takes units from all *compatible* stock rows.
 

@@ -129,15 +129,6 @@ const openApiDocument = {
 					},
 				},
 			},
-			HospitalCreate: {
-				type: 'object',
-				required: ['name', 'city', 'contactPhone'],
-				properties: {
-					name: { type: 'string' },
-					city: { type: 'string' },
-					contactPhone: { type: 'string' },
-				},
-			},
 			HospitalUpdate: {
 				type: 'object',
 				properties: {
@@ -410,18 +401,6 @@ const openApiDocument = {
 				tags: ['Hospitals'],
 				summary: 'List hospitals',
 				responses: { '200': response('Hospital list'), '404': response('No hospitals found') },
-			},
-		},
-		'/hospitals/new': {
-			post: {
-				tags: ['Hospitals'],
-				summary: 'Create a hospital and its inventory',
-				security: secured,
-				requestBody: {
-					required: true,
-					content: { 'application/json': { schema: { $ref: '#/components/schemas/HospitalCreate' } } },
-				},
-				responses: { '200': response('Hospital created'), '401': response('Unauthorized'), '403': response('Forbidden') },
 			},
 		},
 		'/hospitals/{id}': {

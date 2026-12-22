@@ -18,6 +18,20 @@ The frontend proxies `/backend-api/*` to `http://localhost:4000` by default, so 
 
 The appearance toggle follows the operating-system theme on first visit and remembers the selected light or dark mode.
 
+## Browser tests (Playwright)
+
+End-to-end tests in `e2e/` drive the real client, API and database in Chromium. They cover the acceptance checklist in [docs/mvp.md §6](docs/mvp.md): sign-in, sign-out and session persistence, portal guards, the httpOnly session cookie, what each staff role sees, donor registration and request matching, list refresh without a reload, and the 360 px layout.
+
+```bash
+pnpm test:db:up        # from the repo root: start the postgres-test database
+pnpm test:e2e          # empty and re-seed it, start the API (4100) and client (3100), run the tests
+```
+
+- Playwright starts its own API and `next dev` on ports 4100 and 3100, so it doesn't clash with `pnpm dev` or Docker (3000/4000).
+- The global setup empties and re-seeds `postgres-test` (`pnpm --filter bloodconnect-api test:e2e:db`). Don't run the API tests (`pnpm test`) at the same time.
+- First time only: `pnpm --filter bloodconnect-client exec playwright install chromium`.
+- `pnpm --filter bloodconnect-client test:e2e:ui` opens Playwright's UI mode. Failures keep a trace and a screenshot in `test-results/`; `playwright-report/` has the HTML report.
+
 ## Languages (English / Arabic)
 
 Every header has a language switch (English ⇄ العربية). Arabic renders right-to-left.

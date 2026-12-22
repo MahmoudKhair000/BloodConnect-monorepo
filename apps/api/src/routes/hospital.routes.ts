@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import {
-	createHospital,
 	editHospital,
 	getAllHospitals,
 	getHospitalById,
@@ -20,15 +19,9 @@ const router: Router = Router();
 /////////////
 router.get('/', getAllHospitals);
 router.get('/:id', auth, getHospitalById);
-router.get('/:id/inventory', auth, staff, getHospitalInventory);
-// TODO(todo.md S2): creating a hospital is cross-hospital by nature; any
-// hospital admin can do it today. Decide who should (a platform-level role?).
-router.post(
-	'/new', //
-	auth,
-	admin,
-	createHospital,
-);
+router.get('/:id/inventory', auth, staff, ownHospital(), getHospitalInventory);
+// BloodConnect runs for a single hospital: it is created by the seed
+// (prisma/seed.ts), so there is no route to create hospitals (todo.md S12).
 router.post(
 	'/edit/:id', //
 	auth,
