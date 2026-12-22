@@ -18,10 +18,12 @@ import {
 import { useState, type ReactNode } from 'react';
 import { useAuth } from '@/components/shared/AuthProvider';
 import { BrandGlyph } from '@/components/shared/BrandGlyph';
-import { ThemeToggle } from '@/components/shared/ThemeToggle';
+import { useI18n } from '@/components/shared/LanguageProvider';
+import { HeaderControls } from '@/components/shared/ThemeToggle';
+import type { MessageKey } from '@/i18n/translate';
 
 type NavItem = {
-	label: string;
+	label: MessageKey;
 	href: string;
 	icon: typeof LayoutDashboard;
 	adminOnly?: boolean;
@@ -74,6 +76,7 @@ export function DashboardShell({
 	const [menuOpen, setMenuOpen] = useState(false);
 	const nav = variant === 'hospital' ? hospitalNav : donorNav;
 	const { user, logout } = useAuth();
+	const { t, enumLabel, dir, locale } = useI18n();
 	const accountName = user ? `${user.firstName} ${user.lastName}`.trim() : '';
 	const initials = accountName
 		? accountName
@@ -102,11 +105,11 @@ export function DashboardShell({
 				<span
 					key={item.href}
 					aria-disabled="true"
-					title="Only hospital administrators can access staff management"
+					title={t('Only hospital administrators can access staff management')}
 					className={className}
 				>
 					<Icon className="h-[18px] w-[18px]" />
-					{item.label}
+					{t(item.label)}
 				</span>
 			);
 		}
@@ -118,7 +121,7 @@ export function DashboardShell({
 				className={className}
 			>
 				<Icon className="h-[18px] w-[18px]" />
-				{item.label}
+				{t(item.label)}
 			</Link>
 		);
 	}
@@ -126,8 +129,12 @@ export function DashboardShell({
 	return (
 		<div className="min-h-screen bg-[#f8f9ff] text-slate-900">
 			<aside
-				className={`fixed inset-y-0 left-0 z-50 flex w-[244px] flex-col border-r border-slate-200 bg-white transition-transform lg:translate-x-0 ${
-					menuOpen ? 'translate-x-0' : '-translate-x-full'
+				className={`fixed inset-y-0 start-0 z-50 flex w-[244px] flex-col border-e border-slate-200 bg-white transition-transform lg:translate-x-0 ${
+					menuOpen
+						? 'translate-x-0'
+						: dir === 'rtl'
+							? 'translate-x-full'
+							: '-translate-x-full'
 				}`}
 			>
 				<div className="flex h-16 items-center justify-between px-5">
@@ -142,14 +149,14 @@ export function DashboardShell({
 							<div className="text-sm font-extrabold tracking-tight">
 								BloodConnect
 							</div>
-							<div className="text-[10px] font-medium capitalize text-slate-500">
-								{variant} portal
+							<div className="text-[10px] font-medium text-slate-500">
+								{variant === 'hospital' ? t('Hospital portal') : t('Donor portal')}
 							</div>
 						</div>
 					</Link>
 					<button
 						type="button"
-						aria-label="Close navigation"
+						aria-label={t('Close navigation')}
 						onClick={() => setMenuOpen(false)}
 						className="rounded-lg p-2 text-slate-500 lg:hidden"
 					>
@@ -159,7 +166,7 @@ export function DashboardShell({
 
 				<nav
 					className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pt-5"
-					aria-label="Primary navigation"
+					aria-label={t('Primary navigation')}
 				>
 					<div className="space-y-1">
 						{nav.filter((item) => !item.bottom).map(renderNavItem)}
@@ -176,18 +183,21 @@ export function DashboardShell({
 						</div>
 						<div className="min-w-0 flex-1">
 							<div className="truncate text-xs font-bold">
-								{accountName || 'Signed out'}
+								{accountName || t('Signed out')}
 							</div>
 							<div className="truncate text-[10px] text-slate-500">
 								{user?.type === 'staffMember'
-									? user.role?.replaceAll('_', ' ')
-									: 'Donor account'}
+									? user.role
+										&& (locale === 'ar'
+											? enumLabel(user.role)
+											: user.role.replaceAll('_', ' '))
+									: t('Donor account')}
 							</div>
 						</div>
 						<button
 							type="button"
 							onClick={() => void logout()}
-							aria-label="Sign out"
+							aria-label={t('Sign out')}
 							className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
 						>
 							<LogOut className="h-4 w-4" />
@@ -199,18 +209,18 @@ export function DashboardShell({
 			{menuOpen && (
 				<button
 					type="button"
-					aria-label="Close navigation overlay"
+					aria-label={t('Close navigation overlay')}
 					onClick={() => setMenuOpen(false)}
 					className="fixed inset-0 z-40 bg-slate-950/20 backdrop-blur-sm lg:hidden"
 				/>
 			)}
 
-			<div className="lg:pl-[244px]">
+			<div className="lg:ps-[244px]">
 				<header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
 					<div className="flex items-center gap-3">
 						<button
 							type="button"
-							aria-label="Open navigation"
+							aria-label={t('Open navigation')}
 							onClick={() => setMenuOpen(true)}
 							className="rounded-lg border border-slate-200 p-2 text-slate-600 lg:hidden"
 						>
@@ -225,7 +235,7 @@ export function DashboardShell({
 							</p>
 						</div>
 					</div>
-					<ThemeToggle />
+					<HeaderControls />
 				</header>
 				<main className="mx-auto max-w-[1500px] p-4 sm:p-6 lg:p-8">
 					{children}

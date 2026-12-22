@@ -11,10 +11,11 @@ import { Modal } from '@/components/ui/Modal';
 import type { BloodGroup, Donor } from '@/lib/bloodconnect';
 import { useAuth } from '@/components/shared/AuthProvider';
 import { ErrorState, LoadingState } from '@/components/shared/ApiState';
-import { formatBloodGroup, formatEnumLabel } from '@/lib/bloodconnect';
+import { useI18n } from '@/components/shared/LanguageProvider';
 
 export default function ProfilePage() {
 	const { user, logout } = useAuth();
+	const { t, bloodGroup, enumLabel } = useI18n();
 	const router = useRouter();
 	const [confirmingDeactivation, setConfirmingDeactivation] = useState(false);
 	const [deactivating, setDeactivating] = useState(false);
@@ -89,13 +90,15 @@ export default function ProfilePage() {
 		}
 	}
 
-	if (loading) return <LoadingState label="Loading donor profile..." />;
+	if (loading) return <LoadingState label={t('Loading donor profile...')} />;
 	return (
 		<div className="max-w-3xl space-y-5">
 			<div>
-				<h2 className="text-xl font-extrabold tracking-tight">Donor profile</h2>
+				<h2 className="text-xl font-extrabold tracking-tight">
+					{t('Donor profile')}
+				</h2>
 				<p className="mt-1 text-sm text-slate-500">
-					Account details from your donor record
+					{t('Account details from your donor record')}
 				</p>
 			</div>
 			{error && <ErrorState message={error} />}
@@ -109,12 +112,12 @@ export default function ProfilePage() {
 							role="status"
 							className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"
 						>
-							Profile updated.
+							{t('Profile updated.')}
 						</div>
 					)}
 					<div className="grid gap-5 sm:grid-cols-2">
 						<label className="text-xs font-bold text-slate-700">
-							First name
+							{t('First name')}
 							<input
 								name="firstName"
 								required
@@ -123,7 +126,7 @@ export default function ProfilePage() {
 							/>
 						</label>
 						<label className="text-xs font-bold text-slate-700">
-							Last name
+							{t('Last name')}
 							<input
 								name="lastName"
 								required
@@ -132,16 +135,18 @@ export default function ProfilePage() {
 							/>
 						</label>
 						<label className="text-xs font-bold text-slate-700">
-							Email
+							{t('Email')}
 							<input
+								dir="ltr"
 								value={donor.email}
 								readOnly
 								className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-500"
 							/>
 						</label>
 						<label className="text-xs font-bold text-slate-700">
-							Phone
+							{t('Phone')}
 							<input
+								dir="ltr"
 								name="contactPhone"
 								required
 								defaultValue={donor.contactPhone}
@@ -149,7 +154,7 @@ export default function ProfilePage() {
 							/>
 						</label>
 						<label className="text-xs font-bold text-slate-700">
-							Blood group
+							{t('Blood group')}
 							<select
 								name="bloodGroup"
 								defaultValue={donor.bloodGroup ?? ''}
@@ -159,7 +164,7 @@ export default function ProfilePage() {
 								}
 								className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-500"
 							>
-								<option value="">Unknown</option>
+								<option value="">{t('Unknown')}</option>
 								{[
 									'A_POSITIVE',
 									'A_NEGATIVE',
@@ -174,7 +179,7 @@ export default function ProfilePage() {
 										key={group}
 										value={group}
 									>
-										{formatBloodGroup(group as BloodGroup)}
+										{bloodGroup(group as BloodGroup)}
 									</option>
 								))}
 							</select>
@@ -183,22 +188,22 @@ export default function ProfilePage() {
 									id="blood-group-locked-hint"
 									className="mt-1.5 block text-[11px] font-medium text-slate-500"
 								>
-									Verified by hospital staff. Contact the hospital to change it.
+									{t('Verified by hospital staff. Contact the hospital to change it.')}
 								</span>
 							)}
 						</label>
 						<div>
 							<div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-								Account status
+								{t('Account status')}
 							</div>
 							<div className="mt-2 text-sm font-semibold">
-								{formatEnumLabel(donor.status)}
+								{enumLabel(donor.status)}
 							</div>
 							<div className="mt-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-								Verification
+								{t('Verification')}
 							</div>
 							<div className="mt-1 text-sm font-semibold">
-								{formatEnumLabel(donor.verificationStatus)}
+								{enumLabel(donor.verificationStatus)}
 							</div>
 						</div>
 					</div>
@@ -206,17 +211,17 @@ export default function ProfilePage() {
 						disabled={busy}
 						className="min-h-11 rounded-xl bg-[#a61b35] px-5 text-xs font-bold text-white disabled:opacity-60"
 					>
-						{busy ? 'Saving...' : 'Save profile'}
+						{busy ? t('Saving...') : t('Save profile')}
 					</button>
 				</form>
 			)}
 			{donor && (
 				<section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-					<h3 className="text-sm font-bold">Deactivate account</h3>
+					<h3 className="text-sm font-bold">{t('Deactivate account')}</h3>
 					<p className="mt-1 text-xs leading-5 text-slate-500">
-						Pause your donor account. Hospitals will stop matching you, and any
-						scheduled donations will be cancelled. You can reactivate it any time
-						by signing in again.
+						{t(
+							'Pause your donor account. Hospitals will stop matching you, and any scheduled donations will be cancelled. You can reactivate it any time by signing in again.',
+						)}
 					</p>
 					<button
 						type="button"
@@ -226,14 +231,16 @@ export default function ProfilePage() {
 						}}
 						className="mt-4 min-h-11 rounded-xl border border-red-200 px-4 text-xs font-bold text-red-700 hover:bg-red-50"
 					>
-						Deactivate my account
+						{t('Deactivate my account')}
 					</button>
 				</section>
 			)}
 			{confirmingDeactivation && (
 				<Modal
-					title="Deactivate your account?"
-					description="You will be signed out. Your scheduled donations will be cancelled and are not restored when you reactivate."
+					title={t('Deactivate your account?')}
+					description={t(
+						'You will be signed out. Your scheduled donations will be cancelled and are not restored when you reactivate.',
+					)}
 					onClose={() => setConfirmingDeactivation(false)}
 					closeDisabled={deactivating}
 				>
@@ -249,7 +256,7 @@ export default function ProfilePage() {
 							onClick={() => setConfirmingDeactivation(false)}
 							className="min-h-10 rounded-xl border border-slate-300 px-4 text-xs font-bold text-slate-700 disabled:opacity-60"
 						>
-							Keep my account
+							{t('Keep my account')}
 						</button>
 						<button
 							type="button"
@@ -257,7 +264,7 @@ export default function ProfilePage() {
 							onClick={deactivate}
 							className="min-h-10 rounded-xl bg-red-700 px-4 text-xs font-bold text-white disabled:opacity-60"
 						>
-							{deactivating ? 'Deactivating...' : 'Deactivate'}
+							{deactivating ? t('Deactivating...') : t('Deactivate')}
 						</button>
 					</div>
 				</Modal>

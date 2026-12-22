@@ -7,11 +7,8 @@ import {
 	updateStaffRole,
 	updateStaffStatus,
 } from '@/lib/staff/api';
-import {
-	formatEnumLabel,
-	type StaffMember,
-	type StaffRole,
-} from '@/lib/bloodconnect';
+import type { StaffMember, StaffRole } from '@/lib/bloodconnect';
+import { useI18n } from '@/components/shared/LanguageProvider';
 import { useAuth } from '@/components/shared/AuthProvider';
 import {
 	EmptyState,
@@ -21,6 +18,7 @@ import {
 
 export default function StaffPage() {
 	const { user } = useAuth();
+	const { t, message, enumLabel } = useI18n();
 	const [staff, setStaff] = useState<StaffMember[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState('');
@@ -125,10 +123,10 @@ export default function StaffPage() {
 			<div className="flex items-center justify-between gap-3">
 				<div>
 					<h2 className="text-xl font-extrabold tracking-tight">
-						Hospital staff
+						{t('Hospital staff')}
 					</h2>
 					<p className="mt-1 text-sm text-slate-500">
-						Staff records associated with your hospital
+						{t('Staff records associated with your hospital')}
 					</p>
 				</div>
 				{user?.role === 'HOSPITAL_ADMIN' && (
@@ -137,18 +135,18 @@ export default function StaffPage() {
 						onClick={() => setShowForm((open) => !open)}
 						className="min-h-10 rounded-xl bg-[#a61b35] px-4 text-xs font-bold text-white"
 					>
-						Add staff
+						{t('Add staff')}
 					</button>
 				)}
 			</div>
-			{loading && <LoadingState label="Loading staff..." />}
+			{loading && <LoadingState label={t('Loading staff...')} />}
 			{error && <ErrorState message={error} />}
 			{saved && (
 				<div
 					role="status"
 					className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"
 				>
-					{saved}
+					{message(saved)}
 				</div>
 			)}
 			{showForm && (
@@ -157,7 +155,7 @@ export default function StaffPage() {
 					className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-2"
 				>
 					<label className="text-xs font-bold text-slate-700">
-						First name
+						{t('First name')}
 						<input
 							name="firstName"
 							required
@@ -165,7 +163,7 @@ export default function StaffPage() {
 						/>
 					</label>
 					<label className="text-xs font-bold text-slate-700">
-						Last name
+						{t('Last name')}
 						<input
 							name="lastName"
 							required
@@ -173,16 +171,17 @@ export default function StaffPage() {
 						/>
 					</label>
 					<label className="text-xs font-bold text-slate-700">
-						Email
+						{t('Email')}
 						<input
 							name="email"
 							type="email"
+							dir="ltr"
 							required
 							className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
 						/>
 					</label>
 					<label className="text-xs font-bold text-slate-700">
-						Password
+						{t('Password')}
 						<input
 							name="password"
 							type="password"
@@ -192,33 +191,41 @@ export default function StaffPage() {
 						/>
 					</label>
 					<label className="text-xs font-bold text-slate-700 sm:col-span-2">
-						Role
+						{t('Role')}
 						<select
 							name="role"
 							defaultValue="COORDINATOR"
 							className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
 						>
-							<option value="COORDINATOR">Coordinator</option>
-							<option value="MEDICAL_VERIFIER">Medical verifier</option>
+							<option value="COORDINATOR">{t('Coordinator')}</option>
+							<option value="MEDICAL_VERIFIER">
+								{t('Medical verifier')}
+							</option>
 						</select>
 					</label>
 					<button
 						disabled={busy === 'create'}
 						className="min-h-11 rounded-xl bg-[#a61b35] px-4 text-xs font-bold text-white sm:col-span-2"
 					>
-						{busy === 'create' ? 'Adding...' : 'Add staff member'}
+						{busy === 'create' ? t('Adding...') : t('Add staff member')}
 					</button>
 				</form>
 			)}
 			{!loading && !error && !staff.length && (
-				<EmptyState message="No staff records were returned for this hospital." />
+				<EmptyState message={t('No staff records were returned for this hospital.')} />
 			)}
 			{!!staff.length && (
 				<div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-					<table className="w-full min-w-[600px] text-left">
+					<table className="w-full min-w-[600px] text-start">
 						<thead>
 							<tr className="border-b border-slate-100 bg-[#f8f9ff]">
-								{['Name', 'Email', 'Role', 'Status', 'Actions'].map((item) => (
+								{[
+									t('Name'),
+									t('Email'),
+									t('Role'),
+									t('Status'),
+									t('Actions'),
+								].map((item) => (
 									<th
 										key={item}
 										className="px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500"
@@ -237,20 +244,20 @@ export default function StaffPage() {
 									<td className="px-5 py-4 text-xs font-bold">
 										{member.firstName} {member.lastName}
 									</td>
-									<td className="px-5 py-4 text-xs text-slate-600">
+									<td dir="ltr" className="px-5 py-4 text-start text-xs text-slate-600">
 										{member.email}
 									</td>
 									<td className="px-5 py-4 text-xs">
-										{member.role ? formatEnumLabel(member.role) : 'Unknown'}
+										{member.role ? enumLabel(member.role) : t('Unknown')}
 									</td>
 									<td className="px-5 py-4 text-xs text-slate-600">
-										{formatEnumLabel(member.status)}
+										{enumLabel(member.status)}
 									</td>
 									<td className="px-5 py-4">
 										{member.id === user?.id ? (
 											// The API refuses changes to your own role or status (prevents lock-outs).
 											<span className="text-[10px] font-semibold text-slate-500">
-												You
+												{t('You')}
 											</span>
 										) : (
 										<div className="flex flex-wrap gap-2">
@@ -261,7 +268,7 @@ export default function StaffPage() {
 														onClick={() => changeStatus(member, 'activate')}
 														className="rounded-lg border border-slate-300 px-2 py-1.5 text-[10px] font-bold"
 													>
-														Activate
+														{t('Activate')}
 													</button>
 												)}
 											{user?.role === 'HOSPITAL_ADMIN'
@@ -271,23 +278,25 @@ export default function StaffPage() {
 														onClick={() => changeStatus(member, 'suspend')}
 														className="rounded-lg border border-red-200 px-2 py-1.5 text-[10px] font-bold text-red-700"
 													>
-														Suspend
+														{t('Suspend')}
 													</button>
 												)}
 											{user?.role === 'HOSPITAL_ADMIN' && (
 												<select
-													aria-label={`Role for ${member.firstName}`}
+													aria-label={t('Role for {name}', { name: member.firstName })}
 													value={member.role}
 													onChange={(event) =>
 														changeRole(member, event.target.value as StaffRole)
 													}
 													className="rounded-lg border border-slate-300 px-2 py-1.5 text-[10px]"
 												>
-													<option value="COORDINATOR">Coordinator</option>
+													<option value="COORDINATOR">{t('Coordinator')}</option>
 													<option value="MEDICAL_VERIFIER">
-														Medical verifier
+														{t('Medical verifier')}
 													</option>
-													<option value="HOSPITAL_ADMIN">Hospital admin</option>
+													<option value="HOSPITAL_ADMIN">
+														{t('Hospital admin')}
+													</option>
 												</select>
 											)}
 										</div>

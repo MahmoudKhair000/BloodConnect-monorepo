@@ -8,9 +8,8 @@ import {
 	adjustHospitalInventory,
 	getHospitalInventory,
 } from '@/lib/hospitals/api';
+import { useI18n } from '@/components/shared/LanguageProvider';
 import {
-	formatBloodGroup,
-	formatEnumLabel,
 	type BloodComponent,
 	type BloodGroup,
 	type HospitalInventory,
@@ -43,6 +42,7 @@ const operations: InventoryOperation[] = [
 
 export default function InventoryPage() {
 	const { user } = useAuth();
+	const { t, message, bloodGroup, enumLabel } = useI18n();
 	const [inventory, setInventory] = useState<HospitalInventory | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [busy, setBusy] = useState(false);
@@ -95,14 +95,17 @@ export default function InventoryPage() {
 			setSaved('Inventory adjusted.');
 			setSelectedStock(null);
 		} catch (caught) {
-			const message =
+			const errorText =
 				caught instanceof Error
 					? caught.message
 					: 'Could not adjust inventory.';
 			setError(
 				adjustmentCompleted
-					? `Inventory was adjusted, but the updated stock list could not be loaded: ${message}`
-					: message,
+					? t(
+							'Inventory was adjusted, but the updated stock list could not be loaded: {error}',
+							{ error: message(errorText) },
+						)
+					: errorText,
 			);
 		} finally {
 			setBusy(false);
@@ -116,7 +119,7 @@ export default function InventoryPage() {
 		setSelectedOperation('ADD');
 	}
 
-	if (loading) return <LoadingState label="Loading inventory..." />;
+	if (loading) return <LoadingState label={t('Loading inventory...')} />;
 
 	const filteredStocks = (inventory?.stocks ?? []).filter(
 		(stock) =>
@@ -128,10 +131,10 @@ export default function InventoryPage() {
 		<div className="space-y-5">
 			<div>
 				<h2 className="text-xl font-extrabold tracking-tight">
-					Blood inventory
+					{t('Blood inventory')}
 				</h2>
 				<p className="mt-1 text-sm text-slate-500">
-					Available and reserved units by blood group and component
+					{t('Available and reserved units by blood group and component')}
 				</p>
 			</div>
 			{error && !selectedStock && <ErrorState message={error} />}
@@ -140,7 +143,7 @@ export default function InventoryPage() {
 					role="status"
 					className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"
 				>
-					{saved}
+					{message(saved)}
 				</div>
 			)}
 
@@ -148,7 +151,7 @@ export default function InventoryPage() {
 				<div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
 					<div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row">
 						<label className="text-xs font-bold text-slate-700">
-							Filter by blood group
+							{t('Filter by blood group')}
 							<select
 								value={selectedBloodGroup}
 								onChange={(event) => {
@@ -159,19 +162,19 @@ export default function InventoryPage() {
 								}}
 								className="ms-2 mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-normal sm:w-52"
 							>
-								<option value="">All blood groups</option>
+								<option value="">{t('All blood groups')}</option>
 								{bloodGroups.map((group) => (
 									<option
 										key={group}
 										value={group}
 									>
-										{formatBloodGroup(group)}
+										{bloodGroup(group)}
 									</option>
 								))}
 							</select>
 						</label>
 						<label className="text-xs font-bold text-slate-700">
-							Filter by component
+							{t('Filter by component')}
 							<select
 								value={selectedComponent}
 								onChange={(event) => {
@@ -182,28 +185,28 @@ export default function InventoryPage() {
 								}}
 								className="ms-2 mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-normal sm:w-52"
 							>
-								<option value="">All components</option>
+								<option value="">{t('All components')}</option>
 								{components.map((component) => (
 									<option
 										key={component}
 										value={component}
 									>
-										{formatEnumLabel(component)}
+										{enumLabel(component)}
 									</option>
 								))}
 							</select>
 						</label>
 					</div>
 					<div className="overflow-x-auto">
-						<table className="w-full min-w-[650px] text-left">
+						<table className="w-full min-w-[650px] text-start">
 							<thead>
 								<tr className="border-b border-slate-100 bg-[#f8f9ff]">
 									{[
-										'Blood group',
-										'Component',
-										'Available',
-										'Reserved',
-										...(user?.role === 'HOSPITAL_ADMIN' ? ['Actions'] : []),
+										t('Blood group'),
+										t('Component'),
+										t('Available'),
+										t('Reserved'),
+										...(user?.role === 'HOSPITAL_ADMIN' ? [t('Actions')] : []),
 									].map((label) => (
 										<th
 											key={label}
@@ -222,10 +225,10 @@ export default function InventoryPage() {
 											className="border-b border-slate-100 last:border-0"
 										>
 											<td className="px-5 py-4 text-xs font-bold">
-												{formatBloodGroup(stock.bloodGroup)}
+												{bloodGroup(stock.bloodGroup)}
 											</td>
 											<td className="px-5 py-4 text-xs text-slate-600">
-												{formatEnumLabel(stock.component)}
+												{enumLabel(stock.component)}
 											</td>
 											<td className="px-5 py-4 text-xs font-semibold">
 												{stock.availableUnits}
@@ -240,7 +243,7 @@ export default function InventoryPage() {
 														onClick={() => openStockModal(stock)}
 														className="rounded-lg border border-slate-300 px-3 py-2 text-[11px] font-bold"
 													>
-														Manage
+														{t('Manage')}
 													</button>
 												</td>
 											)}
@@ -252,7 +255,7 @@ export default function InventoryPage() {
 											colSpan={user?.role === 'HOSPITAL_ADMIN' ? 5 : 4}
 											className="px-5 py-8 text-center text-sm text-slate-500"
 										>
-											No inventory rows match these filters.
+											{t('No inventory rows match these filters.')}
 										</td>
 									</tr>
 								)}
@@ -262,13 +265,19 @@ export default function InventoryPage() {
 				</div>
 			) : (
 				<div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-					No inventory rows are available.
+					{t('No inventory rows are available.')}
 				</div>
 			)}
 			{selectedStock && (
 				<Modal
-					title={`Manage ${formatBloodGroup(selectedStock.bloodGroup)} ${formatEnumLabel(selectedStock.component)}`}
-					description={`Available: ${selectedStock.availableUnits} unit(s) · Reserved: ${selectedStock.reservedUnits} unit(s)`}
+					title={t('Manage {group} {component}', {
+						group: bloodGroup(selectedStock.bloodGroup),
+						component: enumLabel(selectedStock.component),
+					})}
+					description={t('Available: {available} unit(s) · Reserved: {reserved} unit(s)', {
+						available: selectedStock.availableUnits,
+						reserved: selectedStock.reservedUnits,
+					})}
 					onClose={() => {
 						setSelectedStock(null);
 					}}
@@ -284,7 +293,7 @@ export default function InventoryPage() {
 						className="mt-5 space-y-5"
 					>
 						<label className="block text-xs font-bold text-slate-700">
-							Operation
+							{t('Operation')}
 							<select
 								name="operation"
 								value={selectedOperation}
@@ -301,13 +310,13 @@ export default function InventoryPage() {
 										key={operation}
 										value={operation}
 									>
-										{formatEnumLabel(operation)}
+										{enumLabel(operation)}
 									</option>
 								))}
 							</select>
 						</label>
 						<label className="block text-xs font-bold text-slate-700">
-							Units
+							{t('Units')}
 							<input
 								name="units"
 								type="number"
@@ -332,13 +341,13 @@ export default function InventoryPage() {
 								onClick={() => setSelectedStock(null)}
 								className="min-h-10 rounded-xl border border-slate-300 px-4 text-xs font-bold text-slate-700 disabled:opacity-60"
 							>
-								Cancel
+								{t('Cancel')}
 							</button>
 							<button
 								disabled={busy}
 								className="min-h-10 rounded-xl bg-[#a61b35] px-4 text-xs font-bold text-white disabled:opacity-60"
 							>
-								{busy ? 'Saving...' : 'Save adjustment'}
+								{busy ? t('Saving...') : t('Save adjustment')}
 							</button>
 						</div>
 					</form>

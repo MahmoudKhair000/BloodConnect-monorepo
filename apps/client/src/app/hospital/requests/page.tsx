@@ -19,10 +19,9 @@ import {
 	updateBloodRequest,
 	updateBloodRequestStatus,
 } from '@/lib/requests/api';
+import { useI18n } from '@/components/shared/LanguageProvider';
+import type { MessageKey } from '@/i18n/translate';
 import {
-	formatBloodGroup,
-	formatDonationWaitLabel,
-	formatEnumLabel,
 	isBloodGroupCompatible,
 	type BloodComponent,
 	type BloodGroup,
@@ -60,7 +59,7 @@ type RequestSortOption =
 	| 'units-highest'
 	| 'units-lowest';
 
-const requestSortOptions: { value: RequestSortOption; label: string }[] = [
+const requestSortOptions: { value: RequestSortOption; label: MessageKey }[] = [
 	{ value: 'updated-newest', label: 'Last updated (newest)' },
 	{ value: 'updated-oldest', label: 'Last updated (oldest)' },
 	{ value: 'required-soonest', label: 'Required by (soonest)' },
@@ -101,6 +100,16 @@ function sortRequests(
 
 export default function RequestsPage() {
 	const { user } = useAuth();
+	const {
+		t,
+		message,
+		enumLabel,
+		bloodGroup,
+		dateTime,
+		date,
+		ltr,
+		donationWaitLabel,
+	} = useI18n();
 	const { requests, loading, error, reload } = useBloodRequests({
 		hospitalId: user?.hospitalId,
 		enabled: Boolean(user?.hospitalId),
@@ -314,11 +323,12 @@ export default function RequestsPage() {
 					setInventoryError('');
 				} catch (caught) {
 					setInventoryError(
-						`Request fulfilled, but inventory could not be refreshed: ${
-							caught instanceof Error
-								? caught.message
-								: 'unknown inventory refresh error'
-						}`,
+						t('Request fulfilled, but inventory could not be refreshed: {error}', {
+							error:
+								caught instanceof Error
+									? message(caught.message)
+									: t('unknown inventory refresh error'),
+						}),
 					);
 				}
 			}
@@ -410,11 +420,12 @@ export default function RequestsPage() {
 					setInventoryError('');
 				} catch (caught) {
 					setInventoryError(
-						`Donation verified, but inventory could not be refreshed: ${
-							caught instanceof Error
-								? caught.message
-								: 'unknown inventory refresh error'
-						}`,
+						t('Donation verified, but inventory could not be refreshed: {error}', {
+							error:
+								caught instanceof Error
+									? message(caught.message)
+									: t('unknown inventory refresh error'),
+						}),
 					);
 				}
 			}
@@ -429,7 +440,7 @@ export default function RequestsPage() {
 		}
 	}
 
-	if (loading) return <LoadingState label="Loading blood requests..." />;
+	if (loading) return <LoadingState label={t('Loading blood requests...')} />;
 	const pendingRequests = requests.filter(
 		(request) => request.status === 'PENDING',
 	);
@@ -455,15 +466,15 @@ export default function RequestsPage() {
 			<div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
 				<div>
 					<h2 className="text-xl font-extrabold tracking-tight">
-						Blood requests
+						{t('Blood requests')}
 					</h2>
 					<p className="mt-1 text-sm text-slate-500">
-						Requests recorded for your hospital
+						{t('Requests recorded for your hospital')}
 					</p>
 					<p className="mt-2 text-xs text-slate-500">
-						Requests stay pending while donations are collected and verified.
-						Fulfillment requires available matching inventory; verified
-						donations are added to stock.
+						{t(
+							'Requests stay pending while donations are collected and verified. Fulfillment requires available matching inventory; verified donations are added to stock.',
+						)}
 					</p>
 				</div>
 				<button
@@ -473,14 +484,14 @@ export default function RequestsPage() {
 					className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#a61b35] px-4 text-xs font-bold text-white disabled:opacity-60"
 				>
 					<Plus className="h-4 w-4" />
-					New request
+					{t('New request')}
 				</button>
 			</div>
 			{error && <ErrorState message={error} />}
 			{showCreateForm && user?.hospitalId && (
 				<Modal
-					title="New blood request"
-					description="Enter the patient’s blood group, component, and required units."
+					title={t('New blood request')}
+					description={t('Enter the patient’s blood group, component, and required units.')}
 					onClose={() => setShowCreateForm(false)}
 				>
 					<div className="mt-5">
@@ -498,14 +509,17 @@ export default function RequestsPage() {
 			<section className="space-y-3">
 				<div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
 					<div>
-						<h3 className="text-base font-bold">Pending requests</h3>
+						<h3 className="text-base font-bold">{t('Pending requests')}</h3>
 						<p className="text-xs text-slate-500">
-							{pendingRequests.length} request
-							{pendingRequests.length === 1 ? '' : 's'} awaiting fulfillment
+							{pendingRequests.length === 1
+								? t('1 request awaiting fulfillment')
+								: t('{count} requests awaiting fulfillment', {
+										count: pendingRequests.length,
+									})}
 						</p>
 					</div>
 					<label className="text-xs font-bold text-slate-700">
-						Sort pending requests
+						{t('Sort pending requests')}
 						<select
 							value={pendingSortBy}
 							onChange={(event) =>
@@ -517,7 +531,7 @@ export default function RequestsPage() {
 						>
 							{requestSortOptions.map((option) => (
 								<option key={option.value} value={option.value}>
-									{option.label}
+									{t(option.label)}
 								</option>
 							))}
 						</select>
@@ -525,17 +539,17 @@ export default function RequestsPage() {
 				</div>
 				{pendingRequests.length ? (
 					<div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-						<table className="w-full min-w-[760px] text-left">
+						<table className="w-full min-w-[760px] text-start">
 							<thead>
 								<tr className="border-b border-slate-100 bg-[#f8f9ff]">
 									{[
-										'Patient',
-										'Blood group',
-										'Component',
-										'Units',
-										'Required by',
-										'Status',
-										'Actions',
+										t('Patient'),
+										t('Blood group'),
+										t('Component'),
+										t('Units'),
+										t('Required by'),
+										t('Status'),
+										t('Actions'),
 									].map((label) => (
 										<th
 											key={label}
@@ -556,19 +570,19 @@ export default function RequestsPage() {
 											{request.patientName}
 										</td>
 										<td className="px-5 py-4 text-xs">
-											{formatBloodGroup(request.bloodGroup)}
+											{bloodGroup(request.bloodGroup)}
 										</td>
 										<td className="px-5 py-4 text-xs">
-											{formatEnumLabel(request.component)}
+											{enumLabel(request.component)}
 										</td>
 										<td className="px-5 py-4 text-xs">{request.units}</td>
 										<td className="px-5 py-4 text-xs">
 											{request.requiredBy
-												? new Date(request.requiredBy).toLocaleString()
-												: 'No deadline'}
+												? dateTime(request.requiredBy)
+												: t('No deadline')}
 										</td>
 										<td className="px-5 py-4 text-xs font-semibold">
-											{formatEnumLabel(request.status)}
+											{enumLabel(request.status)}
 										</td>
 										<td className="px-5 py-4">
 											<button
@@ -576,7 +590,7 @@ export default function RequestsPage() {
 												onClick={() => openRequest(request)}
 												className="rounded-lg border border-slate-300 px-3 py-2 text-[11px] font-bold"
 											>
-												Manage
+												{t('Manage')}
 											</button>
 										</td>
 									</tr>
@@ -586,22 +600,25 @@ export default function RequestsPage() {
 					</div>
 				) : (
 					<div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-						No pending requests to show.
+						{t('No pending requests to show.')}
 					</div>
 				)}
 			</section>
 			<section className="space-y-3">
 				<div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
 					<div>
-						<h3 className="text-base font-bold">Fulfilled and cancelled requests</h3>
+						<h3 className="text-base font-bold">
+							{t('Fulfilled and cancelled requests')}
+						</h3>
 						<p className="text-xs text-slate-500">
-							{filteredClosedRequests.length} request
-							{filteredClosedRequests.length === 1 ? '' : 's'}
+							{filteredClosedRequests.length === 1
+								? t('1 request')
+								: t('{count} requests', { count: filteredClosedRequests.length })}
 						</p>
 					</div>
 					<div className="flex flex-col gap-2 sm:flex-row">
 						<label className="text-xs font-bold text-slate-700">
-							Filter by status
+							{t('Filter by status')}
 							<select
 								value={closedRequestFilter}
 								onChange={(event) =>
@@ -611,13 +628,13 @@ export default function RequestsPage() {
 								}
 								className="ms-2 mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-normal sm:w-auto"
 							>
-								<option value="all">All closed statuses</option>
-								<option value="FULFILLED">Fulfilled</option>
-								<option value="CANCELLED">Cancelled</option>
+								<option value="all">{t('All closed statuses')}</option>
+								<option value="FULFILLED">{enumLabel('FULFILLED')}</option>
+								<option value="CANCELLED">{enumLabel('CANCELLED')}</option>
 							</select>
 						</label>
 						<label className="text-xs font-bold text-slate-700">
-							Sort closed requests
+							{t('Sort closed requests')}
 							<select
 								value={closedSortBy}
 								onChange={(event) =>
@@ -629,7 +646,7 @@ export default function RequestsPage() {
 							>
 								{requestSortOptions.map((option) => (
 									<option key={option.value} value={option.value}>
-										{option.label}
+										{t(option.label)}
 									</option>
 								))}
 							</select>
@@ -638,17 +655,17 @@ export default function RequestsPage() {
 				</div>
 				{sortedClosedRequests.length ? (
 					<div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-						<table className="w-full min-w-[760px] text-left">
+						<table className="w-full min-w-[760px] text-start">
 							<thead>
 								<tr className="border-b border-slate-100 bg-[#f8f9ff]">
 									{[
-										'Patient',
-										'Blood group',
-										'Component',
-										'Units',
-										'Required by',
-										'Status',
-										'Actions',
+										t('Patient'),
+										t('Blood group'),
+										t('Component'),
+										t('Units'),
+										t('Required by'),
+										t('Status'),
+										t('Actions'),
 									].map((label) => (
 										<th
 											key={label}
@@ -669,19 +686,19 @@ export default function RequestsPage() {
 											{request.patientName}
 										</td>
 										<td className="px-5 py-4 text-xs">
-											{formatBloodGroup(request.bloodGroup)}
+											{bloodGroup(request.bloodGroup)}
 										</td>
 										<td className="px-5 py-4 text-xs">
-											{formatEnumLabel(request.component)}
+											{enumLabel(request.component)}
 										</td>
 										<td className="px-5 py-4 text-xs">{request.units}</td>
 										<td className="px-5 py-4 text-xs">
 											{request.requiredBy
-												? new Date(request.requiredBy).toLocaleString()
-												: 'No deadline'}
+												? dateTime(request.requiredBy)
+												: t('No deadline')}
 										</td>
 										<td className="px-5 py-4 text-xs font-semibold">
-											{formatEnumLabel(request.status)}
+											{enumLabel(request.status)}
 										</td>
 										<td className="px-5 py-4">
 											<button
@@ -689,7 +706,7 @@ export default function RequestsPage() {
 												onClick={() => openRequest(request)}
 												className="rounded-lg border border-slate-300 px-3 py-2 text-[11px] font-bold"
 											>
-												View
+												{t('View')}
 											</button>
 										</td>
 									</tr>
@@ -700,16 +717,18 @@ export default function RequestsPage() {
 				) : (
 					<div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
 						{closedRequestFilter === 'all'
-							? 'No fulfilled or cancelled requests to show.'
-							: `No ${formatEnumLabel(closedRequestFilter).toLowerCase()} requests to show.`}
+							? t('No fulfilled or cancelled requests to show.')
+							: closedRequestFilter === 'FULFILLED'
+								? t('No fulfilled requests to show.')
+								: t('No cancelled requests to show.')}
 					</div>
 				)}
 			</section>
 
 			{selectedRequest && (
 				<Modal
-					title={`Manage request · ${selectedRequest.patientName}`}
-					description={`${formatBloodGroup(selectedRequest.bloodGroup)} · ${formatEnumLabel(selectedRequest.component)} · ${selectedRequest.units} requested units`}
+					title={t('Manage request · {name}', { name: selectedRequest.patientName })}
+					description={`${bloodGroup(selectedRequest.bloodGroup)} · ${enumLabel(selectedRequest.component)} · ${t('{count} requested units', { count: selectedRequest.units })}`}
 					size="wide"
 					closeOnBackdrop={false}
 					closeDisabled={Boolean(busy)}
@@ -721,29 +740,34 @@ export default function RequestsPage() {
 							<div className="flex flex-wrap items-end justify-between gap-2">
 								<div>
 									<h3 className="text-sm font-bold">
-										{isFulfilled ? 'Request fulfilled' : 'Fulfillment coverage'}
+										{isFulfilled ? t('Request fulfilled') : t('Fulfillment coverage')}
 									</h3>
 									{isFulfilled ? (
 										<p className="mt-1 text-xs text-slate-600">
-											Fulfilled at{' '}
-											{new Date(
-												selectedRequest.fulfilledAt ?? selectedRequest.updatedAt,
-											).toLocaleString()}
+											{t('Fulfilled at {date}', {
+												date: dateTime(
+													selectedRequest.fulfilledAt ?? selectedRequest.updatedAt,
+												),
+											})}
 										</p>
 									) : (
 										<p className="mt-1 text-xs text-slate-600">
-											{inventoryAvailableUnits} matching inventory units of{' '}
-											{selectedRequest.units} required
+											{t('{available} matching inventory units of {required} required', {
+												available: inventoryAvailableUnits,
+												required: selectedRequest.units,
+											})}
 										</p>
 									)}
 								</div>
 								<span className="text-sm font-bold text-slate-800">
-									{Math.round(progress)}% {isFulfilled ? 'fulfilled' : 'covered'}
+									{isFulfilled
+										? t('{percent}% fulfilled', { percent: Math.round(progress) })
+										: t('{percent}% covered', { percent: Math.round(progress) })}
 								</span>
 							</div>
 							{!isFulfilled && inventoryLoading && (
 								<p className="mt-2 text-xs text-slate-500">
-									Loading matching inventory...
+									{t('Loading matching inventory...')}
 								</p>
 							)}
 							{!isFulfilled && inventoryError && (
@@ -753,16 +777,19 @@ export default function RequestsPage() {
 							)}
 							{!isFulfilled && !inventoryLoading && !inventoryError && (
 								<p className="mt-2 text-xs text-slate-500">
-									{inventoryAvailableUnits} available{' '}
-									{formatEnumLabel(selectedRequest.component)} units in matching
-									stock. Verified donations are included in inventory, and the
-									requested units will be deducted when fulfilled.
+									{t(
+										'{available} available {component} units in matching stock. Verified donations are included in inventory, and the requested units will be deducted when fulfilled.',
+										{
+											available: inventoryAvailableUnits,
+											component: enumLabel(selectedRequest.component),
+										},
+									)}
 								</p>
 							)}
 							<div
 								role="progressbar"
 								aria-label={
-									isFulfilled ? 'Request fulfillment' : 'Fulfillment coverage'
+									isFulfilled ? t('Request fulfillment') : t('Fulfillment coverage')
 								}
 								aria-valuemin={0}
 								aria-valuemax={selectedRequest.units}
@@ -783,7 +810,7 @@ export default function RequestsPage() {
 									onClick={() => setEditingRequest((editing) => !editing)}
 									className="min-h-10 rounded-xl border border-slate-300 px-4 text-xs font-bold"
 								>
-									{editingRequest ? 'Stop editing request' : 'Edit request'}
+									{editingRequest ? t('Stop editing request') : t('Edit request')}
 								</button>
 								<button
 									type="button"
@@ -792,11 +819,11 @@ export default function RequestsPage() {
 									title={
 										canFulfill
 											? undefined
-											: 'Matching available inventory must cover the requested units'
+											: t('Matching available inventory must cover the requested units')
 									}
 									className="min-h-10 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
 								>
-									{busy === 'request' ? 'Updating...' : 'Mark fulfilled'}
+									{busy === 'request' ? t('Updating...') : t('Mark fulfilled')}
 								</button>
 								<button
 									type="button"
@@ -804,7 +831,7 @@ export default function RequestsPage() {
 									onClick={() => changeRequestStatus('CANCELLED')}
 									className="min-h-10 rounded-xl border border-red-200 px-4 text-xs font-bold text-red-700 disabled:opacity-60"
 								>
-									Cancel request
+									{t('Cancel request')}
 								</button>
 							</div>
 						)}
@@ -815,7 +842,7 @@ export default function RequestsPage() {
 								className="grid gap-4 rounded-2xl border border-slate-200 p-4 sm:grid-cols-2"
 							>
 								<label className="text-xs font-bold text-slate-700 sm:col-span-2">
-									Patient name
+									{t('Patient name')}
 									<input
 										name="patientName"
 										required
@@ -824,7 +851,7 @@ export default function RequestsPage() {
 									/>
 								</label>
 								<label className="text-xs font-bold text-slate-700">
-									Blood group
+									{t('Blood group')}
 									<select
 										name="bloodGroup"
 										defaultValue={selectedRequest.bloodGroup}
@@ -835,13 +862,13 @@ export default function RequestsPage() {
 												key={group}
 												value={group}
 											>
-												{formatBloodGroup(group)}
+												{bloodGroup(group)}
 											</option>
 										))}
 									</select>
 								</label>
 								<label className="text-xs font-bold text-slate-700">
-									Component
+									{t('Component')}
 									<select
 										name="component"
 										required
@@ -850,13 +877,13 @@ export default function RequestsPage() {
 									>
 										{bloodComponents.map((component) => (
 											<option key={component} value={component}>
-												{formatEnumLabel(component)}
+												{enumLabel(component)}
 											</option>
 										))}
 									</select>
 								</label>
 								<label className="text-xs font-bold text-slate-700">
-									Units
+									{t('Units')}
 									<input
 										name="units"
 										type="number"
@@ -868,7 +895,7 @@ export default function RequestsPage() {
 									/>
 								</label>
 								<label className="text-xs font-bold text-slate-700 sm:col-span-2">
-									Required by
+									{t('Required by')}
 									<input
 										name="requiredBy"
 										type="datetime-local"
@@ -887,7 +914,7 @@ export default function RequestsPage() {
 										disabled={busy === 'request'}
 										className="min-h-10 rounded-xl bg-[#a61b35] px-4 text-xs font-bold text-white disabled:opacity-60"
 									>
-										{busy === 'request' ? 'Saving...' : 'Save request'}
+										{busy === 'request' ? t('Saving...') : t('Save request')}
 									</button>
 								</div>
 							</form>
@@ -896,14 +923,13 @@ export default function RequestsPage() {
 						<section>
 							<div className="flex items-center justify-between gap-3">
 								<div>
-									<h3 className="text-sm font-bold">Linked donations</h3>
+									<h3 className="text-sm font-bold">{t('Linked donations')}</h3>
 									<p className="mt-1 text-xs text-slate-500">
-										Collect and verify donations here to update request
-										progress.
+										{t('Collect and verify donations here to update request progress.')}
 									</p>
 								</div>
 								<span className="text-xs font-semibold text-slate-500">
-									{donations.length} total
+									{t('{count} total', { count: donations.length })}
 								</span>
 							</div>
 							{selectedRequest.status === 'PENDING' && (
@@ -917,7 +943,7 @@ export default function RequestsPage() {
 									}
 									className="mt-4 min-h-10 rounded-xl bg-[#a61b35] px-4 text-xs font-bold text-white disabled:opacity-60"
 								>
-									{showAddDonation ? 'Close form' : 'Add donation'}
+									{showAddDonation ? t('Close form') : t('Add donation')}
 								</button>
 							)}
 							{showAddDonation && selectedRequest.status === 'PENDING' && (
@@ -931,12 +957,12 @@ export default function RequestsPage() {
 										</div>
 									) : donorsLoading ? (
 										<div className="text-sm text-slate-500 sm:col-span-2">
-											Loading eligible donors...
+											{t('Loading eligible donors...')}
 										</div>
 									) : eligibleDonors.length ? (
 										<>
 											<label className="text-xs font-bold text-slate-700">
-												Verified donor
+												{t('Verified donor')}
 												<select
 													name="donorId"
 													required
@@ -947,38 +973,37 @@ export default function RequestsPage() {
 														value=""
 														disabled
 													>
-														Select an eligible donor
+														{t('Select an eligible donor')}
 													</option>
 													{eligibleDonors.map((donor) => (
 														<option
 															key={donor.id}
 															value={donor.id}
-															disabled={formatDonationWaitLabel(donor) !== null}
+															disabled={donationWaitLabel(donor) !== null}
 														>
 															{donor.firstName} {donor.lastName} ·{' '}
-															{formatDonationWaitLabel(donor)
-																?? donor.contactPhone}
+															{donationWaitLabel(donor)
+																?? ltr(donor.contactPhone)}
 														</option>
 													))}
 												</select>
 												<span className="mt-1 block font-normal text-slate-500">
-													Creates a scheduled donation linked to this
-													request.
+													{t('Creates a scheduled donation linked to this request.')}
 												</span>
 											</label>
 											<label className="text-xs font-bold text-slate-700">
-												Component
+												{t('Component')}
 												<input
 													type="hidden"
 													name="component"
 													value={selectedRequest.component}
 												/>
 												<span className="mt-2 flex min-h-10 items-center rounded-xl border border-slate-200 bg-slate-100 px-3 text-sm font-normal">
-													{formatEnumLabel(selectedRequest.component)}
+													{enumLabel(selectedRequest.component)}
 												</span>
 											</label>
 											<label className="text-xs font-bold text-slate-700">
-												Units
+												{t('Units')}
 												<input
 													name="units"
 													type="number"
@@ -990,7 +1015,7 @@ export default function RequestsPage() {
 												/>
 											</label>
 											<label className="text-xs font-bold text-slate-700">
-												Expires at
+												{t('Expires at')}
 												<input
 													name="expiresAt"
 													type="datetime-local"
@@ -1001,8 +1026,7 @@ export default function RequestsPage() {
 										</>
 									) : (
 										<p className="text-sm text-slate-500 sm:col-span-2">
-											No active verified donors with a matching blood group are
-											available.
+											{t('No active verified donors with a matching blood group are available.')}
 										</p>
 									)}
 									{!donorsError
@@ -1013,8 +1037,8 @@ export default function RequestsPage() {
 												className="min-h-10 self-end rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white disabled:opacity-60"
 											>
 												{busy === 'add-donation'
-													? 'Adding...'
-													: 'Schedule donation'}
+													? t('Adding...')
+													: t('Schedule donation')}
 											</button>
 										)}
 								</form>
@@ -1026,20 +1050,20 @@ export default function RequestsPage() {
 							)}
 							{donationsLoading ? (
 								<div className="mt-4">
-									<LoadingState label="Loading linked donations..." />
+									<LoadingState label={t('Loading linked donations...')} />
 								</div>
 							) : donations.length ? (
 								<div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
-									<table className="w-full min-w-[800px] text-left">
+									<table className="w-full min-w-[800px] text-start">
 										<thead>
 											<tr className="border-b border-slate-100 bg-[#f8f9ff]">
 												{[
-													'Donor',
-													'Component',
-													'Units',
-													'Status',
-													'Expires',
-													'Actions',
+													t('Donor'),
+													t('Component'),
+													t('Units'),
+													t('Status'),
+													t('Expires'),
+													t('Actions'),
 												].map((label) => (
 													<th
 														key={label}
@@ -1062,20 +1086,18 @@ export default function RequestsPage() {
 															: donation.donorId.slice(0, 8)}
 													</td>
 													<td className="px-3 py-3 text-xs">
-														{formatEnumLabel(donation.component)}
+														{enumLabel(donation.component)}
 													</td>
 													<td className="px-3 py-3 text-xs">
 														{donation.units}
 													</td>
 													<td className="px-3 py-3 text-xs font-semibold">
-														{formatEnumLabel(donation.status)}
+														{enumLabel(donation.status)}
 													</td>
 													<td className="px-3 py-3 text-xs">
 														{donation.expiresAt
-															? new Date(
-																	donation.expiresAt,
-																).toLocaleDateString()
-															: 'Not set'}
+															? date(donation.expiresAt)
+															: t('Not set')}
 													</td>
 													<td className="px-3 py-3">
 														<div className="flex flex-wrap gap-1.5">
@@ -1094,8 +1116,8 @@ export default function RequestsPage() {
 																	className="rounded-lg border border-slate-300 px-2 py-1.5 text-[10px] font-bold disabled:opacity-50"
 																>
 																	{editingDonationId === donation.id
-																		? 'Close edit'
-																		: 'Edit'}
+																	? t('Close edit')
+																	: t('Edit')}
 																</button>
 															)}
 															{donation.status === 'SCHEDULED' && (
@@ -1107,7 +1129,7 @@ export default function RequestsPage() {
 																	}
 																	className="rounded-lg border border-slate-300 px-2 py-1.5 text-[10px] font-bold disabled:opacity-50"
 																>
-																	Collect
+																	{t('Collect')}
 																</button>
 															)}
 															{donation.status === 'COLLECTED'
@@ -1121,7 +1143,7 @@ export default function RequestsPage() {
 																		}
 																		className="rounded-lg bg-emerald-600 px-2 py-1.5 text-[10px] font-bold text-white disabled:opacity-50"
 																	>
-																		Verify
+																		{t('Verify')}
 																	</button>
 																)}
 															{(donation.status === 'SCHEDULED'
@@ -1136,7 +1158,7 @@ export default function RequestsPage() {
 																		}
 																		className="rounded-lg border border-red-200 px-2 py-1.5 text-[10px] font-bold text-red-700 disabled:opacity-50"
 																	>
-																		Reject
+																		{t('Reject')}
 																	</button>
 																)}
 														</div>
@@ -1148,7 +1170,7 @@ export default function RequestsPage() {
 																className="mt-3 grid min-w-[420px] gap-2 rounded-lg bg-slate-50 p-3 sm:grid-cols-3"
 															>
 																<label className="text-[10px] font-bold text-slate-600">
-																	Component
+																	{t('Component')}
 																	<select
 																		name="component"
 																		defaultValue={donation.component}
@@ -1159,13 +1181,13 @@ export default function RequestsPage() {
 																				key={component}
 																				value={component}
 																			>
-																				{formatEnumLabel(component)}
+																				{enumLabel(component)}
 																			</option>
 																		))}
 																	</select>
 																</label>
 																<label className="text-[10px] font-bold text-slate-600">
-																	Units
+																	{t('Units')}
 																	<input
 																		name="units"
 																		type="number"
@@ -1177,7 +1199,7 @@ export default function RequestsPage() {
 																	/>
 																</label>
 																<label className="text-[10px] font-bold text-slate-600">
-																	Expires
+																	{t('Expires')}
 																	<input
 																		name="expiresAt"
 																		type="datetime-local"
@@ -1196,8 +1218,8 @@ export default function RequestsPage() {
 																	className="min-h-9 rounded-lg bg-[#a61b35] px-3 text-[10px] font-bold text-white disabled:opacity-50 sm:col-span-3"
 																>
 																	{busy === donation.id
-																		? 'Saving...'
-																		: 'Save donation'}
+																	? t('Saving...')
+																	: t('Save donation')}
 																</button>
 															</form>
 														)}
@@ -1209,7 +1231,7 @@ export default function RequestsPage() {
 								</div>
 							) : (
 								<div className="mt-4 rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
-									No donations are linked to this request yet.
+									{t('No donations are linked to this request yet.')}
 								</div>
 							)}
 						</section>

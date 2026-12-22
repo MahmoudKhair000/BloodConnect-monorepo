@@ -20,10 +20,10 @@ export function RecordPage({ title, subtitle, action, columns, rows }: RecordPag
           <label className="flex h-10 w-full max-w-sm items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3">
             <Search className="h-4 w-4 text-slate-400" /><span className="text-xs text-slate-400">Search records</span>
           </label>
-          <button type="button" aria-label="Filter records" className="ml-3 flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-500"><SlidersHorizontal className="h-4 w-4" /></button>
+          <button type="button" aria-label="Filter records" className="ms-3 flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-500"><SlidersHorizontal className="h-4 w-4" /></button>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[680px] text-left">
+          <table className="w-full min-w-[680px] text-start">
             <thead><tr className="border-b border-slate-100 bg-[#f8f9ff]">{columns.map((column) => <th key={column} className="px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">{column}</th>)}</tr></thead>
             <tbody>
               {rows.map((row, rowIndex) => (

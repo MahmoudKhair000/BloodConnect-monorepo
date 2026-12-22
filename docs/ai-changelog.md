@@ -27,6 +27,21 @@ what is still open, so the work can be reviewed and traced later.
 
 ## Entries
 
+### 2026-12-22 — Arabic / English language switch with RTL
+
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Request:** add a language switch between Arabic and English, with RTL support and translated messages, for the current content.
+- **Changes:**
+  - `apps/client/src/i18n/`: `config.ts` (locales, `bc_locale` cookie, boot script that sets `<html lang dir>` before paint), `translate.ts` (`t()`, `message()`, `enumLabel()`, `bloodGroup()`, `dateTime()`/`date()`, `ltr()`, `donationWaitLabel()`), `messages/ar.ts` (Arabic for every UI string, keyed by the English text, plus enum labels), `apiMessages.ts` (Arabic for API error and confirmation messages, exact and pattern matches);
+  - `apps/client/src/components/shared/LanguageProvider.tsx`, `LanguageToggle.tsx`; `ThemeToggle.tsx` adds `HeaderControls` (language and theme switches), used in every header;
+  - `apps/client/src/app/layout.tsx`: reads the cookie inside `<Suspense>` (Cache Components) and passes the locale to the provider; Noto Sans Arabic font; `globals.css`: Arabic font stack and no letter-spacing in Arabic;
+  - every page and shared component under `apps/client/src/app` and `apps/client/src/components`: text goes through `t()`; dates, enums and blood groups use the localized helpers; `ErrorState` translates API messages; directional classes changed to logical ones (`text-start`, `ms-`, `pe-`, `start-0`, `border-e`, `lg:ps-`); the mobile drawer slides in from the right in Arabic; arrow icons flip in RTL; email and phone fields stay left-to-right;
+  - `apps/client/README.md`: how languages work and how to add a string.
+- **Why:** the client was English-only.
+- **Verification:** `tsc --noEmit` and `eslint` clean; `next build` succeeds; Playwright e2e suite 18/18 passed (one dev-mode hydration-timing flake on a first run, which passed when re-run and in a second full run); manual browser check of the built app in Arabic: server-rendered Arabic from the cookie, toggle and reload persistence, RTL sidebar on desktop and mobile, the API's "Wrong email or password" shown in Arabic.
+- **Not verified / follow-ups:** the Arabic wording has not been reviewed by a native speaker. The page `<title>`/metadata stays English. API messages not listed in `apiMessages.ts` are shown in English. The unused `RecordPage` component was left untranslated. Since the root layout reads a cookie, pages are no longer served from a fully static shell.
+- **Commit / PR:** not committed yet.
+
 ### 2026-12-19 — Commit the pending work
 
 - **Tool / model:** Claude Code (Claude Opus 5.5)

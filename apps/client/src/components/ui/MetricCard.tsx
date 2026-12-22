@@ -23,7 +23,7 @@ export function MetricCard({
       </div>
       <div className="my-2">
         <span className="text-xl font-bold tracking-tight text-slate-950">{value}</span>
-        {unit && <span className="ml-1 text-xs font-medium text-slate-500">{unit}</span>}
+        {unit && <span className="ms-1 text-xs font-medium text-slate-500">{unit}</span>}
       </div>
       <div className="text-[11px] font-medium text-slate-500">{detail}</div>
     </div>

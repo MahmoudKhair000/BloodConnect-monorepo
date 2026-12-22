@@ -1,9 +1,13 @@
+'use client';
+
 import Link from 'next/link';
 import { Brand } from '@/components/shared/Brand';
 import { AuthForm } from '@/components/shared/AuthForm';
-import { ThemeToggle } from '@/components/shared/ThemeToggle';
+import { useI18n } from '@/components/shared/LanguageProvider';
+import { HeaderControls } from '@/components/shared/ThemeToggle';
 
 export default function HospitalLoginPage() {
+	const { t } = useI18n();
 	return (
 		<div className="min-h-screen bg-[#f8f9ff]">
 			<header className="border-b border-slate-200 bg-white px-5 py-3">
@@ -14,9 +18,9 @@ export default function HospitalLoginPage() {
 							href="/"
 							className="text-xs font-bold text-slate-500"
 						>
-							Back to home
+							{t('Back to home')}
 						</Link>
-						<ThemeToggle />
+						<HeaderControls />
 					</div>
 				</div>
 			</header>

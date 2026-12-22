@@ -15,6 +15,7 @@ import { ApiError } from '@/lib/apiConfig';
 import { useAuth, type AuthUser } from '@/components/shared/AuthProvider';
 import type { BloodGroup, StaffRole } from '@/lib/bloodconnect';
 import { ErrorState } from '@/components/shared/ApiState';
+import { useI18n } from '@/components/shared/LanguageProvider';
 
 type Props = {
 	portal: 'donor' | 'staffMember';
@@ -35,6 +36,7 @@ const bloodGroups: BloodGroup[] = [
 export function AuthForm({ portal, mode }: Props) {
 	const router = useRouter();
 	const { login } = useAuth();
+	const { t, message, bloodGroup } = useI18n();
 	const [error, setError] = useState('');
 	const [success, setSuccess] = useState('');
 	const [busy, setBusy] = useState(false);
@@ -148,15 +150,17 @@ export function AuthForm({ portal, mode }: Props) {
 		<div className="mx-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
 			<div className="mb-7">
 				<div className="text-[11px] font-bold uppercase tracking-wider text-[#a61b35]">
-					{isDonor ? 'Donor account' : 'Hospital staff'}
+					{isDonor ? t('Donor account') : t('Hospital staff')}
 				</div>
 				<h1 className="mt-2 text-2xl font-extrabold tracking-tight">
-					{isRegister ? 'Create your donor account' : 'Welcome back'}
+					{isRegister ? t('Create your donor account') : t('Welcome back')}
 				</h1>
 				<p className="mt-2 text-sm text-slate-500">
 					{isRegister
-						? 'Enter your contact details to join BloodConnect.'
-						: `Sign in to your ${isDonor ? 'donor' : 'staff'} portal.`}
+						? t('Enter your contact details to join BloodConnect.')
+						: isDonor
+							? t('Sign in to your donor portal.')
+							: t('Sign in to your staff portal.')}
 				</p>
 			</div>
 
@@ -168,8 +172,9 @@ export function AuthForm({ portal, mode }: Props) {
 			{inactiveCredentials && (
 				<div className="mb-5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
 					<p>
-						You deactivated this account. Reactivate it to sign in again.
-						Donations cancelled when you deactivated are not restored.
+						{t(
+							'You deactivated this account. Reactivate it to sign in again. Donations cancelled when you deactivated are not restored.',
+						)}
 					</p>
 					<button
 						type="button"
@@ -177,7 +182,7 @@ export function AuthForm({ portal, mode }: Props) {
 						onClick={reactivate}
 						className="mt-3 min-h-11 rounded-xl bg-[#a61b35] px-4 text-xs font-bold text-white disabled:cursor-wait disabled:opacity-60"
 					>
-						{busy ? 'Reactivating...' : 'Reactivate my account'}
+						{busy ? t('Reactivating...') : t('Reactivate my account')}
 					</button>
 				</div>
 			)}
@@ -186,12 +191,12 @@ export function AuthForm({ portal, mode }: Props) {
 					role="status"
 					className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"
 				>
-					{success}{' '}
+					{message(success)}{' '}
 					<Link
 						href="/donor/login"
 						className="font-bold underline"
 					>
-						Sign in
+						{t('Sign in')}
 					</Link>
 				</div>
 			)}
@@ -203,7 +208,7 @@ export function AuthForm({ portal, mode }: Props) {
 				{isRegister && (
 					<div className="grid gap-4 sm:grid-cols-2">
 						<label className="text-xs font-bold text-slate-700">
-							First name
+							{t('First name')}
 							<input
 								name="firstName"
 								required
@@ -212,7 +217,7 @@ export function AuthForm({ portal, mode }: Props) {
 							/>
 						</label>
 						<label className="text-xs font-bold text-slate-700">
-							Last name
+							{t('Last name')}
 							<input
 								name="lastName"
 								required
@@ -223,10 +228,11 @@ export function AuthForm({ portal, mode }: Props) {
 					</div>
 				)}
 				<label className="block text-xs font-bold text-slate-700">
-					Email address
+					{t('Email address')}
 					<input
 						name="email"
 						type="email"
+						dir="ltr"
 						required
 						autoComplete="email"
 						className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm font-normal outline-none focus:border-[#a61b35]"
@@ -234,10 +240,11 @@ export function AuthForm({ portal, mode }: Props) {
 				</label>
 				{isRegister && (
 					<label className="block text-xs font-bold text-slate-700">
-						Phone number
+						{t('Phone number')}
 						<input
 							name="contactPhone"
 							type="tel"
+							dir="ltr"
 							required
 							autoComplete="tel"
 							className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm font-normal outline-none focus:border-[#a61b35]"
@@ -246,26 +253,26 @@ export function AuthForm({ portal, mode }: Props) {
 				)}
 				{isRegister && (
 					<label className="block text-xs font-bold text-slate-700">
-						Blood group (optional)
+						{t('Blood group (optional)')}
 						<select
 							name="bloodGroup"
 							defaultValue=""
 							className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-normal outline-none focus:border-[#a61b35]"
 						>
-							<option value="">I don&apos;t know</option>
+							<option value="">{t("I don't know")}</option>
 							{bloodGroups.map((group) => (
 								<option
 									value={group}
 									key={group}
 								>
-									{group.replace('_POSITIVE', '+').replace('_NEGATIVE', '-')}
+									{bloodGroup(group)}
 								</option>
 							))}
 						</select>
 					</label>
 				)}
 				<label className="block text-xs font-bold text-slate-700">
-					Password
+					{t('Password')}
 					<input
 						name="password"
 						type="password"
@@ -278,25 +285,30 @@ export function AuthForm({ portal, mode }: Props) {
 				{isRegister && (
 					<p className="flex items-start gap-2 text-xs leading-5 text-slate-500">
 						<ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-						Your password is sent securely to the API and is never stored in
-						this browser.
+						{t(
+							'Your password is sent securely to the API and is never stored in this browser.',
+						)}
 					</p>
 				)}
 				<button
 					disabled={busy}
 					className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#a61b35] px-5 text-sm font-bold text-white transition hover:bg-[#8f162c] disabled:cursor-wait disabled:opacity-60"
 				>
-					{busy ? 'Please wait...' : isRegister ? 'Create account' : 'Sign in'}
-					{!busy && <ArrowRight className="h-4 w-4" />}
+					{busy
+						? t('Please wait...')
+						: isRegister
+							? t('Create account')
+							: t('Sign in')}
+					{!busy && <ArrowRight className="h-4 w-4 rtl:-scale-x-100" />}
 				</button>
 			</form>
 
 			<div className="mt-6 border-t border-slate-100 pt-5 text-center text-xs text-slate-500">
 				{isRegister
-					? 'Already registered? '
+					? t('Already registered?')
 					: isDonor
-						? 'New to BloodConnect? '
-						: 'Are you a donor? '}
+						? t('New to BloodConnect?')
+						: t('Are you a donor?')}{' '}
 				<Link
 					href={
 						isRegister
@@ -308,10 +320,10 @@ export function AuthForm({ portal, mode }: Props) {
 					className="font-bold text-[#a61b35]"
 				>
 					{isRegister
-						? 'Sign in'
+						? t('Sign in')
 						: isDonor
-							? 'Create an account'
-							: 'Donor sign in'}
+							? t('Create an account')
+							: t('Donor sign in')}
 				</Link>
 			</div>
 		</div>
