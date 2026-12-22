@@ -1,6 +1,10 @@
+'use client';
+
+import { useI18n } from '@/components/shared/LanguageProvider';
 import { BrandGlyph } from '@/components/shared/BrandGlyph';
 
 export function Brand({ compact = false }: { compact?: boolean }) {
+	const { t } = useI18n();
 	return (
 		<div className="flex items-center gap-3">
 			<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#a61b35] text-white shadow-sm">
@@ -12,7 +16,7 @@ export function Brand({ compact = false }: { compact?: boolean }) {
 						BloodConnect
 					</div>
 					<div className="text-[11px] font-medium text-slate-500">
-						Saving lives together
+						{t('Saving lives together')}
 					</div>
 				</div>
 			)}

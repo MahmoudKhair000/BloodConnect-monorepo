@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import type { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import validator from 'validator';
+import { JWT_ALGORITHM } from '../config/env.js';
 import { prismaClient as prisma } from '../lib/prisma.js';
 import { sendServerError } from '../utils/http-errors.js';
 import type { AuthLocals } from '../middlewares/auth.middleware.js';
@@ -42,15 +43,6 @@ export const getAllStaff = async (
 			omit: { passwordHash: true, role: true },
 		});
 		/////////
-		if (!staff || staff.length === 0) {
-			res.status(404).json({
-				ok: false,
-				message: 'No staff were found!!',
-			});
-			///////
-			return;
-		}
-		/////////
 		res.status(200).json({
 			ok: true,
 			message: 'Staff retreived successfully!!',
@@ -80,14 +72,6 @@ export const getHospitalStaff = async (
 			where: { hospitalId },
 			omit: { passwordHash: true },
 		});
-
-		if (!staff || staff.length === 0) {
-			res.status(404).json({
-				ok: false,
-				message: 'No staff were found!!',
-			});
-			return;
-		}
 
 		res.status(200).json({
 			ok: true,
@@ -271,7 +255,7 @@ export const loginStaffMember = async (
 		const token = jwt.sign(
 			{ id: user.id, email: user.email, type: 'staffMember' },
 			jwtSecret,
-			{ expiresIn: '3 hours' },
+			{ algorithm: JWT_ALGORITHM, expiresIn: '3 hours' },
 		);
 
 		const safeUser = {

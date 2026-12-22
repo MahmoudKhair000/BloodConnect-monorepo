@@ -130,67 +130,6 @@ export const getHospitalById = async (
 	}
 };
 
-export const createHospital = async (
-	req: Request,
-	res: Response,
-): Promise<void> => {
-	// REQUSET VARIABLES
-	const { name, city, contactPhone } = req.body as {
-		name: string;
-		city: string;
-		contactPhone: string;
-	};
-	// NON-SERVER LOGIC, BEFORE ANY DB OPERATIONS
-	if (!name || !city || !contactPhone) {
-		res.status(400).json({
-			ok: false,
-			message: 'Make sure you entered the name, city, and contact phone',
-		});
-		return;
-	}
-	// SERVER TRY/CATCH(500) BLOCK
-	try {
-		// const dbQuery = await prisma
-		const newHospital = await prisma.$transaction(async (tx) => {
-			const inventory = await tx.hospitalInventory.create({ data: {} });
-			const hospital = await tx.hospital.create({
-				data: {
-					name,
-					city,
-					contactPhone,
-					inventoryId: inventory.id,
-				},
-			});
-			await tx.inventoryStock.createMany({
-				data: bloodGroups.flatMap((bloodGroup) =>
-					bloodComponents.map((component) => ({
-						inventoryId: inventory.id,
-						bloodGroup,
-						component,
-					})),
-				),
-			});
-			return hospital;
-		});
-		/////////////////
-		if (!newHospital) {
-			res.status(500).json({
-				ok: false,
-				message: 'Could not create hospital',
-			});
-			return;
-		}
-		/////////////////
-		res.status(200).json({
-			ok: true,
-			message: 'Hospital created successfull!!',
-			data: newHospital,
-		});
-	} catch (err) {
-		sendServerError(res, err, 'Something went wrong in server!!');
-	}
-};
-
 export const getHospitalInventory = async (
 	req: Request,
 	res: Response,

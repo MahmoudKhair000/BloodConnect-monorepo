@@ -91,9 +91,8 @@ All bodies are JSON. Success: `{ ok: true, message, data }`. Error: `{ ok: false
 | --- | --- | --- | --- |
 | GET | `/hospitals` | public | |
 | GET | `/hospitals/:id` | auth | |
-| POST | `/hospitals/new` | auth, admin | Creates the hospital, its inventory and 32 stock rows |
 | POST | `/hospitals/edit/:id` | auth, admin, ownHospital | `name, city, contactPhone` |
-| GET | `/hospitals/:id/inventory` | auth, staff | |
+| GET | `/hospitals/:id/inventory` | auth, staff, ownHospital | |
 | POST | `/hospitals/:id/inventory/adjust` | auth, admin, ownHospital | `{ bloodGroup, component, units, operation: ADD \| REMOVE \| RESERVE \| RELEASE }` |
 
 ### Blood requests `/requests`

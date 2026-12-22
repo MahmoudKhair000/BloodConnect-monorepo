@@ -81,6 +81,9 @@ Or run one side at a time with `pnpm dev:api` / `pnpm dev:client`.
 | `pnpm db:deploy` | `prisma migrate deploy` (production-style) |
 | `pnpm db:seed` / `pnpm db:studio` / `pnpm db:reset` | seed, Prisma Studio, reset |
 | `pnpm docker:up` / `pnpm docker:down` / `pnpm docker:logs` | full stack in Docker |
+| `pnpm test:db:up` / `pnpm test:db:down` | start / remove the throwaway test database (`postgres-test`, port 5435) |
+| `pnpm test` | API integration tests (Vitest) against the test database |
+| `pnpm test:e2e` | browser tests (Playwright): re-seeds the test database, starts the API and client on ports 4100/3100 |
 
 To add a dependency to one app: `pnpm --filter bloodconnect-api add <pkg>`
 (or `bloodconnect-client`).
@@ -93,6 +96,26 @@ pnpm build
 
 The API builds to `apps/api/dist/`. The client builds to `apps/client/.next/`
 (standalone output, traced from the monorepo root).
+
+## Tests and CI
+
+```bash
+pnpm test:db:up   # once: start the test database
+pnpm test         # API tests
+pnpm test:e2e     # browser tests (first time: pnpm --filter bloodconnect-client exec playwright install chromium)
+```
+
+Details: [API tests](apps/api/README.md#tests), [browser tests](apps/client/README.md#browser-tests-playwright).
+
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push to `main` and every pull request, in three parallel jobs:
+
+| Job | Runs |
+| --- | --- |
+| Lint, typecheck and build | `pnpm lint`, `pnpm build` (includes the Next.js type check), the API tests' typecheck |
+| API integration tests | `pnpm test` against a PostgreSQL service container |
+| Browser tests (Playwright) | `pnpm test:e2e` against a PostgreSQL service container; on failure the HTML report and traces are uploaded as the `playwright-report` artifact |
+
+A newer push to the same branch or PR cancels the run in progress. It can also be started by hand from the Actions tab (`workflow_dispatch`).
 
 ## Run the full application with Docker
 

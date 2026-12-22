@@ -27,6 +27,107 @@ what is still open, so the work can be reviewed and traced later.
 
 ## Entries
 
+### 2026-12-22 — Arabic / English language switch with RTL
+
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Request:** add a language switch between Arabic and English, with RTL support and translated messages, for the current content.
+- **Changes:**
+  - `apps/client/src/i18n/`: `config.ts` (locales, `bc_locale` cookie, boot script that sets `<html lang dir>` before paint), `translate.ts` (`t()`, `message()`, `enumLabel()`, `bloodGroup()`, `dateTime()`/`date()`, `ltr()`, `donationWaitLabel()`), `messages/ar.ts` (Arabic for every UI string, keyed by the English text, plus enum labels), `apiMessages.ts` (Arabic for API error and confirmation messages, exact and pattern matches);
+  - `apps/client/src/components/shared/LanguageProvider.tsx`, `LanguageToggle.tsx`; `ThemeToggle.tsx` adds `HeaderControls` (language and theme switches), used in every header;
+  - `apps/client/src/app/layout.tsx`: reads the cookie inside `<Suspense>` (Cache Components) and passes the locale to the provider; Noto Sans Arabic font; `globals.css`: Arabic font stack and no letter-spacing in Arabic;
+  - every page and shared component under `apps/client/src/app` and `apps/client/src/components`: text goes through `t()`; dates, enums and blood groups use the localized helpers; `ErrorState` translates API messages; directional classes changed to logical ones (`text-start`, `ms-`, `pe-`, `start-0`, `border-e`, `lg:ps-`); the mobile drawer slides in from the right in Arabic; arrow icons flip in RTL; email and phone fields stay left-to-right;
+  - `apps/client/README.md`: how languages work and how to add a string.
+- **Why:** the client was English-only.
+- **Verification:** `tsc --noEmit` and `eslint` clean; `next build` succeeds; Playwright e2e suite 18/18 passed (one dev-mode hydration-timing flake on a first run, which passed when re-run and in a second full run); manual browser check of the built app in Arabic: server-rendered Arabic from the cookie, toggle and reload persistence, RTL sidebar on desktop and mobile, the API's "Wrong email or password" shown in Arabic.
+- **Not verified / follow-ups:** the Arabic wording has not been reviewed by a native speaker. The page `<title>`/metadata stays English. API messages not listed in `apiMessages.ts` are shown in English. The unused `RecordPage` component was left untranslated. Since the root layout reads a cookie, pages are no longer served from a fully static shell.
+- **Commit / PR:** not committed yet.
+
+### 2026-12-22 — S9 and S10: empty staff lists, JWT hardening
+
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Request:** fix S9 and S10.
+- **Changes:**
+  - `apps/api/src/controllers/staff.controller.ts`: `GET /staff` and `GET /staff/hospital/:hid` answer `200` with `[]` instead of `404` for an empty list (S9);
+  - `apps/api/src/config/env.ts` (was empty): `JWT_ALGORITHM` (HS256), `MIN_JWT_SECRET_LENGTH` (32), `assertValidEnv()`;
+  - `apps/api/src/server.ts`: checks the configuration before loading the app and exits with every problem listed (S10);
+  - `apps/api/src/middlewares/auth.middleware.ts`: `jwt.verify` only accepts HS256; `staff.controller.ts`, `donor.controller.ts`: sign with HS256 explicitly (S10);
+  - `apps/api/test/`: `config.test.ts` (secret checks; the server exits on a short secret), and in `auth.test.ts` HS512 and `alg: none` tokens are rejected and login tokens are HS256;
+  - `apps/api/README.md`, `.env.example`: the 32-character minimum and how to generate a secret; `docs/todo.md`: S9 and S10 moved to Done.
+- **Why:** an unpinned algorithm list and an unchecked secret length (S10); a `404` for a normal empty result (S9).
+- **Verification:** `pnpm test`: 124 passed; `pnpm test:e2e`: 18 passed (the API starts normally); `pnpm build:api` passes. The local and Docker `.env` secrets are both 64 characters, so they still work.
+- **Not verified / follow-ups:** S9 can't happen through the API today (an admin always sees at least themself), so no test reaches it.
+- **Commit / PR:** not committed yet.
+
+### 2026-12-22 — CI with GitHub Actions
+
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Request:** add CI with GitHub Actions.
+- **Changes:**
+  - `.github/workflows/ci.yml`: on push to `main`, pull requests and by hand; three jobs: lint + build + API test typecheck; API tests with a `postgres:17-alpine` service on port 5435; Playwright tests with the same service, uploading the report and traces on failure. Node 24, pnpm from `packageManager`, pnpm store cached, older runs on the same ref cancelled, read-only token;
+  - `apps/client/playwright.config.ts`: on CI, the `github` and `list` reporters plus the HTML report (for the artifact);
+  - `README.md`: test scripts and a "Tests and CI" section; `docs/todo.md`: Q1 updated.
+- **Why:** run the test suites on every change, not only locally.
+- **Verification:** locally: `pnpm lint` and `pnpm build` pass, `pnpm install --frozen-lockfile` is up to date, the workflow parses as YAML, `CI=1 playwright test --list` finds the 18 tests. The suites themselves passed earlier the same day.
+- **Not verified / follow-ups:** the workflow has not run on GitHub yet (nothing is pushed), and `actionlint` was not run. Action versions are the latest major tags at the time (checkout v7, setup-node v7, pnpm/action-setup v6, upload-artifact v7). `pnpm-lock.yaml` must be committed with the new dev dependencies or `--frozen-lockfile` fails.
+- **Commit / PR:** not committed yet.
+
+### 2026-12-22 — Fix the bugs the tests found (S15–S18)
+
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Request:** fix the bugs the new tests found.
+- **Changes:**
+  - `apps/api/src/routes/hospital.routes.ts`: `GET /hospitals/:id/inventory` adds `ownHospital()` (S15);
+  - `apps/api/src/controllers/donor.controller.ts`: verification omits `passwordHash` (S16) and answers 404 for an unknown or malformed id; registration validates `bloodGroup` (empty means not provided) and answers 409 for an email already registered (S17);
+  - `apps/api/src/middlewares/auth.middleware.ts`: `admin`, `verifier`, `coordinator` and `selfOrAdmin` answer 403 to a signed-in donor, 401 only without a session (S18);
+  - `apps/api/test/`: the five `it.fails` tests and the inventory `todo` are now normal tests; added a test for an empty blood group at registration;
+  - `apps/api/README.md`, `apps/api/docs/mvp.md`, `docs/todo.md`: inventory route access; S15–S18 moved to Done.
+- **Why:** the security gap (S15), the leaked hash (S16) and wrong status codes (S17, S18).
+- **Verification:** `pnpm test`: 118 passed, no expected failures left. `pnpm test:e2e`: 18 passed. `tsc` passes for the API and its tests.
+- **Not verified / follow-ups:** none for these items.
+- **Commit / PR:** not committed yet.
+
+### 2026-12-22 — More API tests; Playwright browser tests
+
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Request:** carry on with the Q1 tests; use Playwright for the client.
+- **Changes:**
+  - `apps/api/test/`: `donations.test.ts`, `donor-accounts.test.ts`, `donors.test.ts`, `rate-limits.test.ts`, more fixtures in `helpers.ts`; `e2e-db.ts` (empties and re-seeds `postgres-test` for the browser tests; script `test:e2e:db`);
+  - `apps/client/`: `@playwright/test`, `playwright.config.ts` (starts its own API on 4100 and `next dev` on 3100), `e2e/` (session, roles, donor, workflows specs), scripts `test:e2e` and `test:e2e:ui`, Playwright output git-ignored; root script `test:e2e`;
+  - docs: client README "Browser tests", client gap C6, `docs/todo.md` (Q1 progress, new gaps S16–S18).
+- **Why:** cover the rest of the Q1 list and the client acceptance checklist.
+- **Verification:** `pnpm test`: 9 files, 111 passed, 5 expected failures (known bugs), 1 todo. `pnpm test:e2e`: 18 passed, twice in a row. `tsc` passes for the API tests and the client; `eslint` passes for the client.
+- **Not verified / follow-ups:** no CI yet. The known bugs (S15–S18) are recorded, not fixed. Browser tests run against `next dev`, not a production build. `next dev` keeps adding an agent-feedback block to `apps/client/AGENTS.md` (from `experimental.agentFeedback` in `next.config.ts`); no feedback was sent.
+- **Commit / PR:** not committed yet.
+
+### 2026-12-22 — Q1: test database and first API integration tests
+
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Request:** decide the test database (Q1) and start the automated tests.
+- **Changes:**
+  - `compose.yaml`: `postgres-test` service (profile `test`, port 5435, tmpfs storage);
+  - `package.json`: `test`, `test:db:up`, `test:db:down`; `apps/api/package.json`: `test`, `test:watch`, `typecheck:test`, dev dependencies `vitest`, `supertest`, `@types/supertest`;
+  - `apps/api/vitest.config.ts`, `apps/api/tsconfig.test.json`, `apps/api/test/`: global setup (guard + `prisma migrate deploy`), per-test truncation, fixtures, and tests for auth, permissions, inventory and blood requests (46 tests, 1 `todo`);
+  - `apps/api/README.md`: "Tests" section; `docs/todo.md`: Q1 decision closed and progress recorded, new gap S15.
+- **Why:** nothing guarded the security and data-integrity fixes from regressions.
+- **Verification:** `pnpm test` passes (5 files, 46 tests) against `postgres-test`; `tsc` passes for `src` and for the tests.
+- **Not verified / follow-ups:** did not deliberately break code to confirm the tests catch it. Not covered yet: donations, donor account status, registration/verification, rate limits, client, CI. Found S15 (inventory reads not hospital-scoped).
+- **Commit / PR:** not committed yet.
+
+### 2026-12-22 — Single hospital: remove `POST /hospitals/new` (S12)
+
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Request:** decide who may create hospitals; the app will run for one hospital, so remove the create route.
+- **Changes:**
+  - `apps/api/src/routes/hospital.routes.ts`: removed `POST /hospitals/new` and its TODO; a comment says the seed creates the hospital;
+  - `apps/api/src/controllers/hospital.controller.ts`: removed `createHospital`;
+  - `apps/api/src/config/openapi.ts`: removed the `/hospitals/new` path and the `HospitalCreate` schema;
+  - `apps/api/README.md`, `apps/api/docs/mvp.md`, `docs/mvp.md`: removed the endpoint row; noted that the seed creates the single hospital;
+  - `docs/todo.md`: S12 moved to Done and out of "Open decisions" and "Suggested order"; F6 updated.
+- **Why:** any hospital admin could create hospitals, and those hospitals could never get staff (new staff join the caller's hospital and `HOSPITAL_ADMIN` can't be created through the API). The client never called the route.
+- **Verification:** `tsc --noEmit` in `apps/api` passes; no remaining references outside generated Prisma code.
+- **Not verified / follow-ups:** not run against PostgreSQL. The seed holds demo data; a real deployment needs a production seed with the real hospital and first admin. Hospital scoping (`hospitalId`, `ownHospital()`) is kept on purpose.
+- **Commit / PR:** not committed yet.
+
 ### 2026-12-19 — Commit the pending work
 
 - **Tool / model:** Claude Code (Claude Opus 5.5)

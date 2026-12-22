@@ -56,7 +56,7 @@ Environment variables:
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `DATABASE_URL` | Yes | PostgreSQL connection used by Prisma and the API |
-| `JWT_SECRET` | Yes | Signs and verifies authentication tokens |
+| `JWT_SECRET` | Yes | Signs and verifies authentication tokens (HS256). At least 32 characters, or the server refuses to start. Generate one with `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"` |
 | `PORT` | No | HTTP port; defaults to `4000` |
 | `POSTGRES_USER` | Docker only | PostgreSQL role created by Compose |
 | `POSTGRES_PASSWORD` | Docker only | PostgreSQL password used by Compose |
@@ -166,6 +166,21 @@ They share the same seed password and cover varied blood groups and account
 statuses for development and UI testing.
 
 All seed accounts use `SEED_PASSWORD`, or `Password123!` when `SEED_PASSWORD` is not set. Do not use seed credentials or seed data in production.
+
+## Tests
+
+Integration tests (Vitest + supertest) call the Express app directly and run against a throwaway PostgreSQL database: the `postgres-test` Compose service on port 5435, stored in memory, so every start is empty.
+
+```bash
+pnpm test:db:up      # from the repo root: start postgres-test
+pnpm test            # apply the migrations, run the tests
+pnpm test:db:down    # remove the container
+```
+
+- Every table is emptied before each test; each test creates the data it needs with the helpers in `test/helpers.ts`.
+- The tests refuse to run unless `DATABASE_URL` points at port 5435, database `bloodconnect_test`, so they can't wipe the dev database. Override the URL with `TEST_DATABASE_URL` (same rule).
+- Test files run one at a time because they share the database.
+- `pnpm --filter bloodconnect-api typecheck:test` typechecks the tests.
 
 ## Authentication
 
@@ -284,12 +299,11 @@ Donor verification statuses are `PENDING`, `VERIFIED`, and `REJECTED`. Updating 
 | --- | --- | --- |
 | `GET` | `/hospitals` | Public |
 | `GET` | `/hospitals/:id` | Authenticated |
-| `POST` | `/hospitals/new` | Authenticated hospital admin |
 | `POST` | `/hospitals/edit/:id` | Authenticated hospital admin |
-| `GET` | `/hospitals/:id/inventory` | Public |
+| `GET` | `/hospitals/:id/inventory` | Staff of that hospital |
 | `POST` | `/hospitals/:id/inventory/adjust` | Authenticated hospital admin |
 
-Creating a hospital also creates its inventory. The seed and hospital creation logic ensure stock rows cover all 8 blood groups and 4 blood components.
+BloodConnect runs for a single hospital, created by the seed (`pnpm prisma:seed`) together with its inventory; there is no API route to create hospitals. The seed and the inventory endpoints ensure stock rows cover all 8 blood groups and 4 blood components.
 
 Inventory adjustment example:
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { useI18n } from '@/components/shared/LanguageProvider';
 
 type ModalProps = {
 	title: string;
@@ -22,6 +23,7 @@ export function Modal({
 	size = 'default',
 	children,
 }: ModalProps) {
+	const { t } = useI18n();
 	const titleId = useId();
 	const descriptionId = useId();
 
@@ -82,7 +84,7 @@ export function Modal({
 					</div>
 					<button
 						type="button"
-						aria-label="Close dialog"
+						aria-label={t('Close dialog')}
 						disabled={closeDisabled}
 						onClick={onClose}
 						className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-60"

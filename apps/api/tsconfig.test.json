@@ -1,0 +1,6 @@
+{
+	// Typechecks the tests too (pnpm typecheck:test); the build uses tsconfig.json.
+	"extends": "./tsconfig.json",
+	"compilerOptions": { "rootDir": ".", "noEmit": true },
+	"include": ["src/**/*.ts", "test/**/*.ts", "vitest.config.ts"]
+}

@@ -12,9 +12,10 @@ import {
 } from '@/lib/donations/api';
 import { listDonors } from '@/lib/donors/api';
 import { listBloodRequests } from '@/lib/requests/api';
+import { useI18n } from '@/components/shared/LanguageProvider';
+import type { MessageKey } from '@/i18n/translate';
 import {
 	formatBloodGroup,
-	formatDonationWaitLabel,
 	formatEnumLabel,
 	isBloodGroupCompatible,
 	type BloodRequest,
@@ -39,7 +40,7 @@ type DonationGroupId =
 	| 'expired';
 type ClosedDonationFilter = 'all' | 'VERIFIED' | 'REJECTED';
 
-const donationSortOptions: { value: DonationSortOption; label: string }[] = [
+const donationSortOptions: { value: DonationSortOption; label: MessageKey }[] = [
 	{ value: 'updated-newest', label: 'Last updated (newest)' },
 	{ value: 'updated-oldest', label: 'Last updated (oldest)' },
 	{ value: 'expires-soonest', label: 'Expiration date (soonest)' },
@@ -79,6 +80,8 @@ function sortDonations(
 
 export default function DonationsPage() {
 	const { user } = useAuth();
+	const { t, enumLabel, dateTime, ltr, bloodGroup, donationWaitLabel } =
+		useI18n();
 	const [donations, setDonations] = useState<Donation[]>([]);
 	const [donors, setDonors] = useState<Donor[]>([]);
 	const [requests, setRequests] = useState<BloodRequest[]>([]);
@@ -121,12 +124,17 @@ export default function DonationsPage() {
 			formatBloodGroup(donation.bloodGroup),
 			formatEnumLabel(donation.component),
 			formatEnumLabel(donation.status),
+			// Also match the labels as shown in the current language.
+			enumLabel(donation.component),
+			enumLabel(donation.status),
 		].some((value) => value.toLowerCase().includes(query)),
 	);
 	const donationGroups = [
 		{
 			id: 'scheduled' as const,
-			title: 'Scheduled donations',
+			title: t('Scheduled donations'),
+			noSearchMatches: t('No scheduled donations match your search.'),
+			none: t('No scheduled donations for this hospital.'),
 			donations: sortDonations(
 				matchingDonations.filter(
 					(donation) => donation.status === 'SCHEDULED',
@@ -136,7 +144,9 @@ export default function DonationsPage() {
 		},
 		{
 			id: 'collected' as const,
-			title: 'Collected donations',
+			title: t('Collected donations'),
+			noSearchMatches: t('No collected donations match your search.'),
+			none: t('No collected donations for this hospital.'),
 			donations: sortDonations(
 				matchingDonations.filter(
 					(donation) => donation.status === 'COLLECTED',
@@ -146,7 +156,14 @@ export default function DonationsPage() {
 		},
 		{
 			id: 'verified-rejected' as const,
-			title: 'Verified and rejected donations',
+			title: t('Verified and rejected donations'),
+			noSearchMatches: t('No verified and rejected donations match your search.'),
+			none:
+				closedDonationFilter === 'VERIFIED'
+					? t('No verified donations for this hospital.')
+					: closedDonationFilter === 'REJECTED'
+						? t('No rejected donations for this hospital.')
+						: t('No verified and rejected donations for this hospital.'),
 			donations: sortDonations(
 				matchingDonations.filter(
 					(donation) =>
@@ -160,7 +177,9 @@ export default function DonationsPage() {
 		},
 		{
 			id: 'expired' as const,
-			title: 'Expired and cancelled donations',
+			title: t('Expired and cancelled donations'),
+			noSearchMatches: t('No expired and cancelled donations match your search.'),
+			none: t('No expired and cancelled donations for this hospital.'),
 			donations: sortDonations(
 				matchingDonations.filter(
 					(donation) =>
@@ -261,7 +280,9 @@ export default function DonationsPage() {
 		const linkedRequest = requests.find((request) => request.id === requestId);
 		if (linkedRequest && linkedRequest.component !== component) {
 			setError(
-				`Select ${formatEnumLabel(linkedRequest.component)} for this linked request.`,
+				t('Select {component} for this linked request.', {
+					component: enumLabel(linkedRequest.component),
+				}),
 			);
 			return;
 		}
@@ -329,15 +350,17 @@ export default function DonationsPage() {
 		}
 	}
 
-	if (loading) return <LoadingState label="Loading donations..." />;
+	if (loading) return <LoadingState label={t('Loading donations...')} />;
 
 	return (
 		<div className="space-y-5">
 			<div className="flex items-center justify-between gap-3">
 				<div>
-					<h2 className="text-xl font-extrabold tracking-tight">Donations</h2>
+					<h2 className="text-xl font-extrabold tracking-tight">
+						{t('Donations')}
+					</h2>
 					<p className="mt-1 text-sm text-slate-500">
-						Schedule and process standalone or request-linked donations
+						{t('Schedule and process standalone or request-linked donations')}
 					</p>
 				</div>
 				<button
@@ -348,26 +371,28 @@ export default function DonationsPage() {
 					}}
 					className="min-h-10 rounded-xl bg-[#a61b35] px-4 text-xs font-bold text-white"
 				>
-					Record donation
+					{t('Record donation')}
 				</button>
 			</div>
 			{error && !showForm && <ErrorState message={error} />}
 			<div className="rounded-2xl border border-slate-200 bg-white p-4">
 				<label className="text-xs font-bold text-slate-700">
-					Search donations
+					{t('Search donations')}
 					<input
 						type="search"
 						value={searchQuery}
 						onChange={(event) => setSearchQuery(event.currentTarget.value)}
-						placeholder="Donor, blood group, component or status"
+						placeholder={t('Donor, blood group, component or status')}
 						className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm font-normal"
 					/>
 				</label>
 			</div>
 			{showForm && (
 				<Modal
-					title="Record donation"
-					description="Schedule a donation and optionally link it to an active blood request."
+					title={t('Record donation')}
+					description={t(
+						'Schedule a donation and optionally link it to an active blood request.',
+					)}
 					size="wide"
 					closeDisabled={busy === 'create'}
 					onClose={() => setShowForm(false)}
@@ -386,7 +411,7 @@ export default function DonationsPage() {
 								htmlFor="donorSearch"
 								className="text-xs font-bold text-slate-700"
 							>
-								Search verified donors by name
+								{t('Search verified donors by name')}
 							</label>
 							<input
 								id="donorSearch"
@@ -396,7 +421,7 @@ export default function DonationsPage() {
 									setDonorSearch(event.currentTarget.value);
 									setSelectedDonorId('');
 								}}
-								placeholder="Enter a donor name"
+								placeholder={t('Enter a donor name')}
 								autoComplete="off"
 								className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
 							/>
@@ -407,44 +432,44 @@ export default function DonationsPage() {
 											key={donor.id}
 											type="button"
 											aria-pressed={selectedDonorId === donor.id}
-											aria-label={`Select ${donor.firstName} ${donor.lastName}, ${formatBloodGroup(donor.bloodGroup)}, ${donor.contactPhone}${formatDonationWaitLabel(donor) ? `. ${formatDonationWaitLabel(donor)}` : ''}`}
-											disabled={formatDonationWaitLabel(donor) !== null}
+											aria-label={`${t('Select {name}', { name: `${donor.firstName} ${donor.lastName}` })}, ${bloodGroup(donor.bloodGroup)}, ${donor.contactPhone}${donationWaitLabel(donor) ? `. ${donationWaitLabel(donor)}` : ''}`}
+											disabled={donationWaitLabel(donor) !== null}
 											onClick={() => {
 												setSelectedDonorId(donor.id);
 												setDonorSearch(`${donor.firstName} ${donor.lastName}`);
 											}}
-											className={`block w-full border-b border-slate-100 px-3 py-2 text-left last:border-b-0 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent ${
+											className={`block w-full border-b border-slate-100 px-3 py-2 text-start last:border-b-0 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent ${
 												selectedDonorId === donor.id ? 'bg-rose-50' : ''
 											}`}
 										>
 											<span className="block text-sm font-semibold text-slate-800">
 												{donor.firstName} {donor.lastName} ·{' '}
-												{formatBloodGroup(donor.bloodGroup)}
+												{bloodGroup(donor.bloodGroup)}
 											</span>
 											<span className="mt-0.5 block text-xs font-normal text-slate-500">
-												{donor.contactPhone}
+												{ltr(donor.contactPhone)}
 											</span>
-											{formatDonationWaitLabel(donor) && (
+											{donationWaitLabel(donor) && (
 												<span className="mt-0.5 block text-xs font-semibold text-amber-700">
-													{formatDonationWaitLabel(donor)}
+													{donationWaitLabel(donor)}
 												</span>
 											)}
 										</button>
 									))
 								) : verifiedDonors.length ? (
 									<p className="px-3 py-2 text-sm font-normal text-slate-500">
-										No donors match that name.
+										{t('No donors match that name.')}
 									</p>
 								) : (
 									<p className="px-3 py-2 text-sm font-normal text-slate-500">
-										No donors with a verified blood group are available.
+										{t('No donors with a verified blood group are available.')}
 									</p>
 								)}
 							</div>
 						</div>
 						<div className="space-y-4">
 							<label className="text-xs font-bold text-slate-700">
-								Link to a blood request (optional)
+								{t('Link to a blood request (optional)')}
 								<select
 									name="requestId"
 									key={selectedDonorId}
@@ -452,26 +477,28 @@ export default function DonationsPage() {
 									disabled={!selectedDonor}
 									className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 px-3 text-sm"
 								>
-									<option value="">No linked request - general donation</option>
+									<option value="">
+										{t('No linked request - general donation')}
+									</option>
 									{eligibleRequests.map((request) => (
 										<option
 											key={request.id}
 											value={request.id}
 										>
 											{request.patientName} -{' '}
-											{formatBloodGroup(request.bloodGroup)} ·{' '}
-											{formatEnumLabel(request.component)}
+											{bloodGroup(request.bloodGroup)} ·{' '}
+											{enumLabel(request.component)}
 										</option>
 									))}
 								</select>
 								<span className="mt-2 block font-normal text-slate-500">
-									Leave this unlinked to record a scheduled donation that is not
-									for a specific request. Request options are limited to active
-									requests compatible with the selected donor for each component.
+									{t(
+										'Leave this unlinked to record a scheduled donation that is not for a specific request. Request options are limited to active requests compatible with the selected donor for each component.',
+									)}
 								</span>
 							</label>
 							<label className="text-xs font-bold text-slate-700">
-								Component
+								{t('Component')}
 								<select
 									name="component"
 									required
@@ -482,20 +509,20 @@ export default function DonationsPage() {
 										value=""
 										disabled
 									>
-										Select a component
+										{t('Select a component')}
 									</option>
 									{components.map((component) => (
 										<option
 											key={component}
 											value={component}
 										>
-											{formatEnumLabel(component)}
+											{enumLabel(component)}
 										</option>
 									))}
 								</select>
 							</label>
 							<label className="text-xs font-bold text-slate-700">
-								Expires at
+								{t('Expires at')}
 								<input
 									name="expiresAt"
 									type="datetime-local"
@@ -504,7 +531,7 @@ export default function DonationsPage() {
 								/>
 							</label>
 							<label className="text-xs font-bold text-slate-700">
-								Units
+								{t('Units')}
 								<input
 									name="units"
 									type="number"
@@ -523,15 +550,15 @@ export default function DonationsPage() {
 								onClick={() => setShowForm(false)}
 								className="min-h-11 rounded-xl border border-slate-300 px-4 text-xs font-bold text-slate-700 disabled:opacity-60"
 							>
-								Cancel
+								{t('Cancel')}
 							</button>
 							<button
 								disabled={busy === 'create'}
 								className="min-h-11 rounded-xl bg-[#a61b35] px-4 text-xs font-bold text-white disabled:opacity-60"
 							>
 								{busy === 'create'
-									? 'Recording...'
-									: 'Record scheduled donation'}
+									? t('Recording...')
+									: t('Record scheduled donation')}
 							</button>
 						</div>
 					</form>
@@ -539,21 +566,22 @@ export default function DonationsPage() {
 			)}
 			{donationGroups.map((group) => (
 				<section
-					key={group.title}
+					key={group.id}
 					className="space-y-3"
 				>
 					<div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
 						<div>
 							<h3 className="text-base font-bold">{group.title}</h3>
 							<p className="text-xs text-slate-500">
-								{group.donations.length} donation
-								{group.donations.length === 1 ? '' : 's'}
+								{group.donations.length === 1
+									? t('1 donation')
+									: t('{count} donations', { count: group.donations.length })}
 							</p>
 						</div>
 						<div className="flex flex-col gap-2 sm:flex-row">
 							{group.id === 'verified-rejected' && (
 								<label className="text-xs font-bold text-slate-700">
-									Filter by status
+									{t('Filter by status')}
 									<select
 										value={closedDonationFilter}
 										onChange={(event) =>
@@ -563,14 +591,14 @@ export default function DonationsPage() {
 										}
 										className="ms-2 mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-normal sm:w-auto"
 									>
-										<option value="all">All statuses</option>
-										<option value="VERIFIED">Verified</option>
-										<option value="REJECTED">Rejected</option>
+										<option value="all">{t('All statuses')}</option>
+										<option value="VERIFIED">{enumLabel('VERIFIED')}</option>
+										<option value="REJECTED">{enumLabel('REJECTED')}</option>
 									</select>
 								</label>
 							)}
 							<label className="text-xs font-bold text-slate-700">
-								Sort donations
+								{t('Sort donations')}
 								<select
 									value={sectionSorts[group.id]}
 									onChange={(event) =>
@@ -584,7 +612,7 @@ export default function DonationsPage() {
 								>
 									{donationSortOptions.map((option) => (
 										<option key={option.value} value={option.value}>
-											{option.label}
+											{t(option.label)}
 										</option>
 									))}
 								</select>
@@ -592,7 +620,7 @@ export default function DonationsPage() {
 						</div>
 					</div>
 					{group.donations.length ? (
-						<div className="max-h-[70vh] overflow-y-auto pr-1">
+						<div className="max-h-[70vh] overflow-y-auto pe-1">
 							<div
 								className={
 									group.id === 'expired'
@@ -613,23 +641,24 @@ export default function DonationsPage() {
 														: donation.donorId.slice(0, 8)}
 												</h3>
 												<p className="mt-1 text-xs text-slate-500">
-													{formatBloodGroup(donation.bloodGroup)} ·{' '}
-													{formatEnumLabel(donation.component)} ·{' '}
-													{donation.units} unit(s)
+													{bloodGroup(donation.bloodGroup)} ·{' '}
+													{enumLabel(donation.component)} ·{' '}
+													{t('{count} unit(s)', { count: donation.units })}
 												</p>
 											</div>
 											<span className="rounded-full bg-slate-100 px-3 py-1 text-[10px] font-bold">
-												{formatEnumLabel(donation.status)}
+												{enumLabel(donation.status)}
 											</span>
 										</div>
 										<p className="mt-3 text-xs text-slate-500">
-											Expires:{' '}
-											{donation.expiresAt
-												? new Date(donation.expiresAt).toLocaleString()
-												: 'Not set'}
+											{t('Expires: {date}', {
+												date: donation.expiresAt
+													? dateTime(donation.expiresAt)
+													: t('Not set'),
+											})}
 										</p>
 										<p className="mt-1 text-xs text-slate-500">
-											Updated {new Date(donation.updatedAt).toLocaleString()}
+											{t('Updated {date}', { date: dateTime(donation.updatedAt) })}
 										</p>
 										{(donation.status === 'SCHEDULED'
 											|| donation.status === 'COLLECTED') && (
@@ -643,7 +672,7 @@ export default function DonationsPage() {
 													}
 													className="rounded-lg border border-slate-300 px-3 py-2 text-[11px] font-bold"
 												>
-													Edit
+													{t('Edit')}
 												</button>
 												{donation.status === 'SCHEDULED' && (
 													<button
@@ -651,7 +680,7 @@ export default function DonationsPage() {
 														onClick={() => advance(donation, 'COLLECTED')}
 														className="rounded-lg border border-slate-300 px-3 py-2 text-[11px] font-bold"
 													>
-														Collect
+														{t('Collect')}
 													</button>
 												)}
 												{donation.status === 'COLLECTED'
@@ -662,7 +691,7 @@ export default function DonationsPage() {
 															onClick={() => advance(donation, 'VERIFIED')}
 															className="rounded-lg bg-emerald-600 px-3 py-2 text-[11px] font-bold text-white"
 														>
-															Verify
+															{t('Verify')}
 														</button>
 													)}
 												{(user?.role === 'MEDICAL_VERIFIER'
@@ -672,7 +701,7 @@ export default function DonationsPage() {
 														onClick={() => advance(donation, 'REJECTED')}
 														className="rounded-lg border border-red-200 px-3 py-2 text-[11px] font-bold text-red-700"
 													>
-														Reject
+														{t('Reject')}
 													</button>
 												)}
 											</div>
@@ -683,7 +712,7 @@ export default function DonationsPage() {
 												className="mt-4 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-3"
 											>
 												<label className="text-xs font-bold text-slate-700">
-													Component
+													{t('Component')}
 													<select
 														name="component"
 														defaultValue={donation.component}
@@ -694,13 +723,13 @@ export default function DonationsPage() {
 																key={component}
 																value={component}
 															>
-																{formatEnumLabel(component)}
+																{enumLabel(component)}
 															</option>
 														))}
 													</select>
 												</label>
 												<label className="text-xs font-bold text-slate-700">
-													Units
+													{t('Units')}
 													<input
 														name="units"
 														type="number"
@@ -712,7 +741,7 @@ export default function DonationsPage() {
 													/>
 												</label>
 												<label className="text-xs font-bold text-slate-700">
-													Expires at
+													{t('Expires at')}
 													<input
 														name="expiresAt"
 														type="datetime-local"
@@ -732,13 +761,13 @@ export default function DonationsPage() {
 														onClick={() => setEditingId('')}
 														className="min-h-10 rounded-xl border border-slate-300 px-4 text-xs font-bold"
 													>
-														Cancel
+														{t('Cancel')}
 													</button>
 													<button
 														disabled={busy === donation.id}
 														className="min-h-10 rounded-xl bg-[#a61b35] px-4 text-xs font-bold text-white"
 													>
-														Save changes
+														{t('Save changes')}
 													</button>
 												</div>
 											</form>
@@ -749,12 +778,7 @@ export default function DonationsPage() {
 						</div>
 					) : (
 						<div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-							{query
-								? `No ${group.title.toLowerCase()} match your search.`
-								: group.id === 'verified-rejected'
-									&& closedDonationFilter !== 'all'
-									? `No ${formatEnumLabel(closedDonationFilter).toLowerCase()} donations for this hospital.`
-									: `No ${group.title.toLowerCase()} for this hospital.`}
+							{query ? group.noSearchMatches : group.none}
 						</div>
 					)}
 				</section>

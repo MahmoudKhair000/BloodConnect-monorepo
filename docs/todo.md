@@ -9,7 +9,7 @@ The single list of open work. Pick items from here, and when one is done:
 **Priority:** 🔴 high (security or data integrity, do first) · 🟠 medium · 🟢 low.
 **Size:** S (under an hour) · M (a few hours) · L (a day or more).
 
-_Last reviewed: 2026-12-19._
+_Last reviewed: 2026-12-22._
 
 ---
 
@@ -34,27 +34,21 @@ _Last reviewed: 2026-12-19._
 
 | ID | Question | Options | Recommendation |
 | --- | --- | --- | --- |
-| S12 | Who may create hospitals? | Platform-level role · seed/CLI only · leave open to any admin | Seed/CLI only for the MVP; remove `POST /hospitals/new` |
 | D3 | Restore cancelled donations when a donor is reactivated? | No (current) · yes, remember what was cancelled | Keep "no" unless staff ask for it |
-| Q1 | Test database for integration tests? | Second Compose service · separate schema on the dev DB | Second Compose service (`postgres-test`) |
 
 ### Suggested order
 
 1. Everything in this section.
 2. 🔴 Q1: tests for the state machines, inventory and permissions, so the fixes so far stay fixed.
-3. 🟠 S12 once decided (small).
-4. 🟠 Q2 (move logic into services), best done together with Q1.
-5. 🟠 D2 (stock expiry), the largest remaining item.
+3. 🟠 Q2 (move logic into services), best done together with Q1.
+4. 🟠 D2 (stock expiry), the largest remaining item.
 
 ## 1. Security gaps
 
-Sorted by priority, then size. IDs are kept stable; fixed IDs (S1–S8, S11) are in [Done](#done) or were ruled out.
+Sorted by priority, then size. IDs are kept stable; fixed IDs (S1–S12, S15–S18) are in [Done](#done) or were ruled out.
 
 | ID | Pri | Size | Gap | Where | Suggested fix |
 | --- | --- | --- | --- | --- | --- |
-| S12 | 🟠 | S | **Who may create hospitals?** `POST /hospitals/new` is open to any hospital admin, and creating a hospital is cross-hospital by nature (S2 could not scope it). | `hospital.routes.ts` | Decide: a platform-level role (e.g. `PLATFORM_ADMIN`), seed/CLI only, or remove the route for the MVP. |
-| S9 | 🟢 | S | **Remaining status-code oddities.** The `402`s and the `404 ok: true` login answer are fixed (2026-12-19). Left: `GET /staff` and `GET /staff/hospital/:hid` answer an empty list with `404` instead of `200 []`. | `staff.controller.ts` | Return `200` with an empty array. |
-| S10 | 🟢 | S | The JWT algorithm isn't pinned, and there's no check that `JWT_SECRET` is long enough. | `auth.middleware.ts`, `config/env.ts` | Pass `{ algorithms: ['HS256'] }` to `jwt.verify`; refuse to start with a missing or short secret. |
 | S13 | 🟢 | S | **Check that the rate limits see real client IPs.** The API trusts `X-Forwarded-For` from loopback and private addresses. The `/backend-api` route handler forwards the incoming `X-Forwarded-For` when there is one (behind a reverse proxy), but a route handler can't see the socket IP, so with direct browser → Next traffic every user shares the Next server's IP. Sign-in limits are keyed per email too, so they still work; registration would be limited for everyone together. | `app.ts`, `rate-limit.middleware.ts`, `app/backend-api/[...path]/route.ts` | Log `req.ip` behind `next dev` and in Docker. If it's always the proxy, put a reverse proxy (nginx, Caddy, the host's load balancer) in front of Next that sets `X-Forwarded-For`. |
 | S14 | 🟢 | S | **The rate-limit counters live in memory,** so they reset on restart and aren't shared between API instances. | `rate-limit.middleware.ts` | Fine for one instance. With more than one, use a shared store (e.g. Redis). |
 
@@ -71,14 +65,14 @@ Sorted by priority, then size. IDs are kept stable; fixed IDs (S1–S8, S11) are
 | --- | --- | --- | --- | --- |
 | F4 | 🟢 | M | Notifications (email or SMS) to compatible, eligible donors when a matching request is created. `nodemailer` is installed but unused. | API |
 | F5 | 🟢 | M | Account recovery: password reset and email verification. | API + client |
-| F6 | 🟢 | L | Multi-hospital support: hospital onboarding, cross-hospital request visibility, transfers. Hospital scoping (S2) is done; needs the S12 decision first. | API + client |
+| F6 | 🟢 | L | Multi-hospital support: hospital onboarding, cross-hospital request visibility, transfers. Hospital scoping (S2) is done. Decided 2026-12-22 (S12) that the app runs for a single hospital, so this would also need a way to create hospitals and their first admin (e.g. a `PLATFORM_ADMIN` role). | API + client |
 | F7 | 🟢 | M | A reporting dashboard for the pilot metrics in [mvp.md §11](mvp.md), with CSV export. | client |
 
 ## 4. Code quality and tests
 
 | ID | Pri | Size | Item | Where |
 | --- | --- | --- | --- | --- |
-| Q1 | 🔴 | L | **No automated tests.** Start with API integration tests against a test database, covering the state machines (requests, donations, donor account status), inventory arithmetic (including concurrent adjustments), the permission matrix (hospital scoping, `notSelf`) and the rate limits. The throwaway smoke scripts run for each change on 2026-12-16 to 19 are a good list of cases. Then add Playwright smoke tests for the client acceptance checklist. See [Open decisions](#open-decisions) for the test database. | both apps |
+| Q1 | 🟠 | M | **Automated tests: most of it done 2026-12-22.** API integration tests (`pnpm test`, Vitest, 124 tests) cover auth, permissions and hospital scoping, inventory (incl. concurrent changes), blood requests, donations and the 56-day rule, donor account status, registration, verification, profile edits and rate limits. Browser tests (`pnpm test:e2e`, Playwright, 18 tests) cover the client checklist items 2–7. The bugs they found (S15–S18) are fixed. CI added 2026-12-22 (`.github/workflows/ci.yml`; see the root README). **Still to do:** loading/error states and dark theme in the browser tests; make the CI checks required for merging (branch protection on GitHub). | both apps |
 | Q2 | 🟠 | M | **All logic is in the controllers;** `services/*.ts` are empty files. Move the state machines and eligibility rules into services so they can be tested. | `apps/api/src` |
 | Q3 | 🟢 | M | The compatibility tables are duplicated in the API and the client. Move them to a shared workspace package (`packages/domain`) or serve them from the API. | `blood-compatibility.ts`, `bloodconnect.ts` |
 | Q4 | 🟢 | M | Very large page components: `hospital/requests` (about 1.2k lines) and `hospital/donations` (about 750). Split out the list, detail and modal parts. | client |
@@ -99,6 +93,9 @@ Sorted by priority, then size. IDs are kept stable; fixed IDs (S1–S8, S11) are
 
 | Date | Item |
 | --- | --- |
+| 2026-12-22 | S9: `GET /staff` and `GET /staff/hospital/:hid` answer `200 []` for an empty list. S10: tokens are signed and verified with HS256 only (`algorithms` pinned; `alg: none` and HS512 tokens rejected); the API refuses to start without `DATABASE_URL` or with a `JWT_SECRET` under 32 characters (`config/env.ts`) |
+| 2026-12-22 | S15–S18 (found by the new tests): inventory reads scoped with `ownHospital()`; verifying a donor no longer returns the password hash; registration validates `bloodGroup` and answers 409 for a taken email; verification answers 404 for an unknown donor; staff-only guards answer 403 (not 401) to signed-in donors |
+| 2026-12-22 | S12: decided the app runs for a single hospital, created by the seed; `POST /hospitals/new` removed (it was open to any admin and made hospitals with no staff) |
 | 2026-12-19 | S8: the JWT lives in an httpOnly `bc_session` cookie set by the `/backend-api` route handler (replaces the rewrite); browser code never sees it; cross-site writes blocked; a 401 signs the user out; `POST /session/logout` |
 | 2026-12-19 | F3: `GET /me`; the client confirms the session and refreshes the saved user on load |
 | 2026-12-19 | S6: 500s log the detail and return a generic message (`sendServerError`); JSON 404 and error handler mounted (malformed JSON → 400) |

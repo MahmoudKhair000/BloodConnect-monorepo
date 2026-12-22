@@ -109,5 +109,5 @@ src/
 | C3 | Donor dashboard copy says "Matches use blood group only", but the filter uses component-aware compatibility | Fix the copy |
 | C4 | `README.md` links to `../BloodConnect-api/README.md` (the path from before the monorepo) and describes donor browsing as "exact blood group" | Point to `../api/README.md` and update the description |
 | C5 | Large page components (`hospital/requests` ~1.2k lines, `hospital/donations` ~750 lines) | Extract the list, detail and modal sub-components |
-| C6 | No client tests | Add Playwright smoke tests for the §6 checklist against the seeded stack |
+| ~~C6~~ | ✅ **Started 2026-12-22.** Playwright tests in `e2e/` cover §6 items 2–7 against the seeded stack (see the README). Not covered: §6 item 1 (loading and error states on every route), dark theme, and `pnpm build:client` | See `docs/ai-changelog.md` |
 | C7 | Compatibility tables are duplicated in the API and the client | Serve them from an API endpoint, or move them to a shared workspace package (`packages/domain`) |

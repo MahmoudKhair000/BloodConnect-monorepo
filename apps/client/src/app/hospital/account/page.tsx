@@ -5,9 +5,11 @@ import { getHospital, updateHospital } from '@/lib/hospitals/api';
 import type { Hospital } from '@/lib/bloodconnect';
 import { useAuth } from '@/components/shared/AuthProvider';
 import { ErrorState, LoadingState } from '@/components/shared/ApiState';
+import { useI18n } from '@/components/shared/LanguageProvider';
 
 export default function AccountPage() {
 	const { user } = useAuth();
+	const { t } = useI18n();
 	const isHospitalAdmin = user?.role === 'HOSPITAL_ADMIN';
 	const [hospital, setHospital] = useState<Hospital | null>(null);
 	const [loading, setLoading] = useState(true);
@@ -60,19 +62,19 @@ export default function AccountPage() {
 		}
 	}
 
-	if (loading) return <LoadingState label="Loading hospital profile..." />;
+	if (loading) return <LoadingState label={t('Loading hospital profile...')} />;
 	return (
 		<div className="max-w-3xl space-y-5">
 			<div>
 				<h2 className="text-xl font-extrabold tracking-tight">
-					Hospital profile
+					{t('Hospital profile')}
 				</h2>
 				<p className="mt-1 text-sm text-slate-500">
-					Organization details used when creating blood requests
+					{t('Organization details used when creating blood requests')}
 				</p>
 				{!isHospitalAdmin && (
 					<p className="mt-1 text-xs text-slate-500">
-						Only hospital administrators can edit these details.
+						{t('Only hospital administrators can edit these details.')}
 					</p>
 				)}
 			</div>
@@ -82,7 +84,7 @@ export default function AccountPage() {
 					role="status"
 					className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"
 				>
-					Hospital details updated.
+					{t('Hospital details updated.')}
 				</div>
 			)}
 			{hospital && (
@@ -91,7 +93,7 @@ export default function AccountPage() {
 					className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
 				>
 					<label className="block text-xs font-bold text-slate-700">
-						Hospital name
+						{t('Hospital name')}
 						<input
 							name="name"
 							required
@@ -101,7 +103,7 @@ export default function AccountPage() {
 						/>
 					</label>
 					<label className="block text-xs font-bold text-slate-700">
-						City
+						{t('City')}
 						<input
 							name="city"
 							required
@@ -111,8 +113,9 @@ export default function AccountPage() {
 						/>
 					</label>
 					<label className="block text-xs font-bold text-slate-700">
-						Contact phone
+						{t('Contact phone')}
 						<input
+							dir="ltr"
 							name="contactPhone"
 							required
 							disabled={!isHospitalAdmin}
@@ -124,7 +127,7 @@ export default function AccountPage() {
 						disabled={busy || !isHospitalAdmin}
 						className="min-h-11 rounded-xl bg-[#a61b35] px-5 text-xs font-bold text-white disabled:opacity-60"
 					>
-						{busy ? 'Saving...' : 'Save profile'}
+						{busy ? t('Saving...') : t('Save profile')}
 					</button>
 				</form>
 			)}

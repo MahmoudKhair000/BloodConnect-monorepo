@@ -1,0 +1,120 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or PR cancels the run still in progress.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+  # The postgres service below, at the address the tests insist on (port 5435,
+  # database bloodconnect_test). DATABASE_URL is set too so Prisma's config
+  # loads; nothing here talks to any other database.
+  TEST_DATABASE_URL: postgresql://bloodconnect_test:bloodconnect_test@localhost:5435/bloodconnect_test
+  DATABASE_URL: postgresql://bloodconnect_test:bloodconnect_test@localhost:5435/bloodconnect_test
+
+jobs:
+  build:
+    name: Lint, typecheck and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      # pnpm version comes from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+      - name: Build (Prisma client, API tsc, Next.js build with type checks)
+        run: pnpm build
+      - name: Typecheck the API tests
+        run: pnpm --filter bloodconnect-api typecheck:test
+
+  api-tests:
+    name: API integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: bloodconnect_test
+          POSTGRES_PASSWORD: bloodconnect_test
+          POSTGRES_DB: bloodconnect_test
+        ports:
+          - 5435:5432
+        options: >-
+          --health-cmd "pg_isready -U bloodconnect_test -d bloodconnect_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - name: Run API tests (migrates the test database first)
+        run: pnpm test
+
+  e2e:
+    name: Browser tests (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: bloodconnect_test
+          POSTGRES_PASSWORD: bloodconnect_test
+          POSTGRES_DB: bloodconnect_test
+        ports:
+          - 5435:5432
+        options: >-
+          --health-cmd "pg_isready -U bloodconnect_test -d bloodconnect_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - name: Install Chromium and its system libraries
+        run: pnpm --filter bloodconnect-client exec playwright install --with-deps chromium
+      - name: Run browser tests (re-seeds the test database, starts API and client)
+        run: pnpm test:e2e
+
+      - name: Upload the Playwright report and traces
+        if: ${{ !cancelled() && failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            apps/client/playwright-report/
+            apps/client/test-results/
+          retention-days: 7

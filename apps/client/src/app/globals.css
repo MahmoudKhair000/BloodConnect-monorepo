@@ -80,6 +80,17 @@ body {
 	font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
 
+/* Arabic: an Arabic typeface first (Geist has no Arabic glyphs), and no
+   letter-spacing or uppercase, which break the joined Arabic script. */
+html[lang='ar'] body {
+	font-family: var(--font-arabic), var(--font-geist-sans), Arial, Helvetica,
+		sans-serif;
+}
+
+html[lang='ar'] * {
+	letter-spacing: normal !important;
+}
+
 html.dark body {
 	color: #dee2f6;
 }

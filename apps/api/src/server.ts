@@ -1,4 +1,9 @@
-import app from './app.js';
+import { assertValidEnv } from './config/env.js';
+
+// Before the app loads: a missing or weak JWT secret stops the server here.
+assertValidEnv();
+
+const { default: app } = await import('./app.js');
 
 const port = Number(process.env.PORT ?? 4000);
 

@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env file}
       POSTGRES_DB: ${POSTGRES_DB:-bloodconnect}
     ports:
-      - "5432:5432"
+      - "5434:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -16,11 +16,35 @@ services:
       timeout: 5s
       retries: 5
 
+  # Throwaway database for the API integration tests (pnpm test:db:up).
+  # Opt-in through the "test" profile, so a plain `docker compose up` skips it.
+  # Data lives in memory (tmpfs): every start is empty and nothing touches the
+  # dev database. The tests refuse to run against any other port.
+  postgres-test:
+    image: postgres:17-alpine
+    profiles: ["test"]
+    environment:
+      POSTGRES_USER: bloodconnect_test
+      POSTGRES_PASSWORD: bloodconnect_test
+      POSTGRES_DB: bloodconnect_test
+    ports:
+      - "5435:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bloodconnect_test -d bloodconnect_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
     restart: unless-stopped
+    # Same as the Dockerfile CMD; prisma may be in apps/api/node_modules
+    # (isolated linker) or /repo/node_modules (nodeLinker: hoisted).
+    command: ["sh", "-c", "PATH=./node_modules/.bin:/repo/node_modules/.bin:$$PATH; prisma migrate deploy && exec node dist/server.js"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -56,6 +80,22 @@ services:
       PORT: 3000
     ports:
       - "3000:3000"
+
+  # Public HTTPS tunnel to the client. The client reaches the API over the
+  # internal network, so one tunnel exposes the whole app.
+  # Opt-in: set COMPOSE_PROFILES=tunnel and NGROK_AUTHTOKEN in the root .env.
+  # The public URL is shown in the inspector at http://localhost:4040.
+  ngrok:
+    image: ngrok/ngrok:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: http client:3000 ${NGROK_DOMAIN:+--url=${NGROK_DOMAIN}}
+    depends_on:
+      - client
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+    ports:
+      - "4040:4040"
 
 volumes:
   postgres_data:

@@ -43,4 +43,6 @@ USER node
 
 EXPOSE 4000
 
-CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && exec node dist/server.js"]
+# prisma is in apps/api/node_modules/.bin (isolated linker) or
+# /repo/node_modules/.bin (nodeLinker: hoisted in pnpm-workspace.yaml).
+CMD ["sh", "-c", "PATH=./node_modules/.bin:/repo/node_modules/.bin:$PATH; prisma migrate deploy && exec node dist/server.js"]

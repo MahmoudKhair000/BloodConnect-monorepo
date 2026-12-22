@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
+import { JWT_ALGORITHM } from '../config/env.js';
 import { prismaClient } from '../lib/prisma.js';
 
 export interface JwtPayload {
@@ -39,7 +40,10 @@ export const auth = async (
 	// 1) Verify the token. Bad signature, malformed or expired -> 401.
 	let jwtPayload: Partial<JwtPayload>;
 	try {
-		const decoded = jwt.verify(match[1] as string, jwtSecret);
+		// Only HS256: a token claiming any other algorithm (e.g. "none") is rejected.
+		const decoded = jwt.verify(match[1] as string, jwtSecret, {
+			algorithms: [JWT_ALGORITHM],
+		});
 		if (typeof decoded !== 'object' || decoded === null) {
 			throw new jwt.JsonWebTokenError('Invalid token payload');
 		}
@@ -167,10 +171,18 @@ export const selfOrAdmin = async (
 	const type = resSession?.type;
 	const paramsId = req.params.id;
 	//////////////////
-	if (!resSession || !id || !type || type !== 'staffMember') {
+	if (!resSession || !id || !type) {
 		res.status(401).json({
 			ok: false,
 			message: 'Unauthorized',
+		});
+		return;
+	}
+	// Signed in, but as a donor: authenticated, just not allowed.
+	if (type !== 'staffMember') {
+		res.status(403).json({
+			ok: false,
+			message: 'Only hospital staff can access this resource',
 		});
 		return;
 	}
@@ -212,10 +224,18 @@ export const admin = async (
 	const id = resSession?.id;
 	const type = resSession?.type;
 	//////////////////
-	if (!resSession || !id || !type || type !== 'staffMember') {
+	if (!resSession || !id || !type) {
 		res.status(401).json({
 			ok: false,
 			message: 'Unauthorized',
+		});
+		return;
+	}
+	// Signed in, but as a donor: authenticated, just not allowed.
+	if (type !== 'staffMember') {
+		res.status(403).json({
+			ok: false,
+			message: 'Only hospital staff can access this resource',
 		});
 		return;
 	}
@@ -255,10 +275,18 @@ export const verifier = async (
 	const id = resSession?.id;
 	const type = resSession?.type;
 	//////////////////
-	if (!resSession || !id || !type || type !== 'staffMember') {
+	if (!resSession || !id || !type) {
 		res.status(401).json({
 			ok: false,
 			message: 'Unauthorized',
+		});
+		return;
+	}
+	// Signed in, but as a donor: authenticated, just not allowed.
+	if (type !== 'staffMember') {
+		res.status(403).json({
+			ok: false,
+			message: 'Only hospital staff can access this resource',
 		});
 		return;
 	}
@@ -298,10 +326,18 @@ export const coordinator = async (
 	const id = resSession?.id;
 	const type = resSession?.type;
 	//////////////////
-	if (!resSession || !id || !type || type !== 'staffMember') {
+	if (!resSession || !id || !type) {
 		res.status(401).json({
 			ok: false,
 			message: 'Unauthorized',
+		});
+		return;
+	}
+	// Signed in, but as a donor: authenticated, just not allowed.
+	if (type !== 'staffMember') {
+		res.status(403).json({
+			ok: false,
+			message: 'Only hospital staff can access this resource',
 		});
 		return;
 	}

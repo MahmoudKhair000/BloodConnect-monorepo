@@ -6,15 +6,12 @@ import { ErrorState, LoadingState } from '@/components/shared/ApiState';
 import { useBloodRequests } from '@/components/shared/useBloodRequests';
 import { listDonations } from '@/lib/donations/api';
 import { acceptBloodRequest } from '@/lib/requests/api';
-import {
-	formatBloodGroup,
-	formatEnumLabel,
-	isBloodGroupCompatible,
-	type Donation,
-} from '@/lib/bloodconnect';
+import { isBloodGroupCompatible, type Donation } from '@/lib/bloodconnect';
+import { useI18n } from '@/components/shared/LanguageProvider';
 
 export default function DonorRequestsPage() {
 	const { user } = useAuth();
+	const { t, message, bloodGroup, enumLabel, dateTime } = useI18n();
 	const { requests, loading, error, reload } = useBloodRequests();
 	const [busy, setBusy] = useState('');
 	const [actionError, setActionError] = useState('');
@@ -93,15 +90,15 @@ export default function DonorRequestsPage() {
 	}
 
 	if (loading || donationsLoading)
-		return <LoadingState label="Loading matching requests..." />;
+		return <LoadingState label={t('Loading matching requests...')} />;
 	return (
 		<div className="space-y-5">
 			<div>
 				<h2 className="text-xl font-extrabold tracking-tight">
-					Blood requests
+					{t('Blood requests')}
 				</h2>
 				<p className="mt-1 text-sm text-slate-500">
-					Open requests matching {formatBloodGroup(user?.bloodGroup)}
+					{t('Open requests matching {group}', { group: bloodGroup(user?.bloodGroup) })}
 				</p>
 			</div>
 			{error && <ErrorState message={error} />}
@@ -112,12 +109,12 @@ export default function DonorRequestsPage() {
 					role="status"
 					className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"
 				>
-					{success}
+					{message(success)}
 				</div>
 			)}
 			{!user?.bloodGroup && (
 				<div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-					Add your blood group to your donor account to see matching requests.
+					{t('Add your blood group to your donor account to see matching requests.')}
 				</div>
 			)}
 			{matches.length ? (
@@ -130,17 +127,18 @@ export default function DonorRequestsPage() {
 							<div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
 								<div>
 									<h3 className="text-sm font-bold">
-										Request {request.id.slice(0, 8)}
+										{t('Request {id}', { id: request.id.slice(0, 8) })}
 									</h3>
 									<p className="mt-1 text-xs text-slate-500">
-										{formatBloodGroup(request.bloodGroup)} · {request.units}{' '}
-										unit(s) · {formatEnumLabel(request.status)}
+										{bloodGroup(request.bloodGroup)} ·{' '}
+										{t('{count} unit(s)', { count: request.units })} ·{' '}
+										{enumLabel(request.status)}
 									</p>
 								</div>
 								<p className="text-xs text-slate-500">
 									{request.requiredBy
-										? `Needed by ${new Date(request.requiredBy).toLocaleString()}`
-										: 'No deadline'}
+										? t('Needed by {date}', { date: dateTime(request.requiredBy) })
+										: t('No deadline')}
 								</p>
 							</div>
 							<div className="mt-4 border-t border-slate-100 pt-4">
@@ -154,10 +152,10 @@ export default function DonorRequestsPage() {
 									className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold hover:border-[#a61b35] disabled:opacity-60"
 								>
 									{busy === request.id
-										? 'Scheduling...'
+										? t('Scheduling...')
 										: scheduledRequestIds.has(request.id)
-											? 'Donation scheduled'
-											: 'Schedule donation'}
+											? t('Donation scheduled')
+											: t('Schedule donation')}
 								</button>
 							</div>
 						</article>
@@ -165,7 +163,7 @@ export default function DonorRequestsPage() {
 				</div>
 			) : (
 				<div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
-					There are no open requests for your blood group.
+					{t('There are no open requests for your blood group.')}
 				</div>
 			)}
 		</div>

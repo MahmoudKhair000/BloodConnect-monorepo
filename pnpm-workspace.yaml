@@ -9,3 +9,7 @@ allowBuilds:
   prisma: true
   sharp: false
   unrs-resolver: false
+
+# Real folders instead of symlinks in node_modules: Turbopack cannot resolve
+# pnpm's symlinks when the repo lives on an NTFS drive.
+nodeLinker: hoisted

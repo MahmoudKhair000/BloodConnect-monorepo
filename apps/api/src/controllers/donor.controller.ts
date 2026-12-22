@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { JWT_ALGORITHM } from '../config/env.js';
 import { prismaClient as prisma } from '../lib/prisma.js';
 import { sendServerError } from '../utils/http-errors.js';
 import validator from 'validator';
@@ -19,6 +20,12 @@ import type { AuthLocals } from '../middlewares/auth.middleware.js';
 const isBloodGroup = (value: unknown): value is BloodGroupType =>
 	Object.values(BloodGroup).some((bloodGroup) => bloodGroup === value);
 
+/** The Prisma error code (e.g. P2002 unique violation, P2025 not found), if any. */
+const prismaErrorCode = (err: unknown): string | undefined =>
+	typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'string'
+		? err.code
+		: undefined;
+
 type DonorRecord = NonNullable<
 	Awaited<ReturnType<typeof prisma.donor.findUnique>>
 >;
@@ -33,6 +40,7 @@ const issueDonorSession = (donorUser: DonorRecord, jwtSecret: string) => {
 		},
 		jwtSecret,
 		{
+			algorithm: JWT_ALGORITHM,
 			expiresIn: '1 hour',
 		},
 	);
@@ -189,6 +197,18 @@ export const createDonor = async (
 		});
 		return;
 	}
+	// Optional; anything given must be a real blood group (or empty/null).
+	const normalizedBloodGroup =
+		bloodGroup === undefined || bloodGroup === null || bloodGroup === ''
+			? null
+			: bloodGroup;
+	if (normalizedBloodGroup !== null && !isBloodGroup(normalizedBloodGroup)) {
+		res.status(400).json({
+			ok: false,
+			message: 'bloodGroup must be a valid blood group or empty.',
+		});
+		return;
+	}
 	const passwordHash = await bcrypt.hash(password, 12);
 	// SERVER TRY/CATCH(500) BLOCK
 	try {
@@ -197,7 +217,7 @@ export const createDonor = async (
 				email,
 				lastName,
 				firstName,
-				bloodGroup,
+				bloodGroup: normalizedBloodGroup,
 				contactPhone,
 				passwordHash,
 			},
@@ -211,6 +231,10 @@ export const createDonor = async (
 			data: newDonor,
 		});
 	} catch (err) {
+		if (prismaErrorCode(err) === 'P2002') {
+			res.status(409).json({ ok: false, message: 'That email is already registered.' });
+			return;
+		}
 		sendServerError(res, err, 'Something went Wrong!!');
 	}
 };
@@ -642,6 +666,7 @@ export const updateDonorVerificationStatus = async (
 				verificationStatus: status,
 				...(bloodGroup !== undefined ? { bloodGroup } : {}),
 			},
+			omit: { passwordHash: true },
 		});
 		res.status(200).json({
 			ok: true,
@@ -649,6 +674,11 @@ export const updateDonorVerificationStatus = async (
 			data: donor,
 		});
 	} catch (err) {
+		// P2025: no donor with this id. P2023/P2007: the id isn't a valid UUID.
+		if (['P2025', 'P2023', 'P2007'].includes(prismaErrorCode(err) ?? '')) {
+			res.status(404).json({ ok: false, message: 'Donor not found' });
+			return;
+		}
 		sendServerError(res, err, 'Something went wrong!');
 	}
 };
